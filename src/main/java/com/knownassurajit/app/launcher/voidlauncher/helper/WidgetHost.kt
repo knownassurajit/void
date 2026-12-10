@@ -248,7 +248,7 @@ object PinnedWidgetQuery {
                 if (info == null || info.provider.flattenToString() != key) return@mapNotNull null
                 val packageName = info.provider.packageName
                 val appName = appNames.getOrPut(packageName) {
-                    runCatching { pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString() }.getOrDefault(packageName)
+                    runCatching { pm.getApplicationLabel(pm.getApplicationInfoCompat(packageName, 0)).toString() }.getOrDefault(packageName)
                 }
                 PinnedWidget(WidgetInfo(provider = info, label = info.loadLabel(pm), appName = appName), id)
             }

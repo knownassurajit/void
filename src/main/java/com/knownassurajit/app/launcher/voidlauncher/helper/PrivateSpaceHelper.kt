@@ -7,6 +7,7 @@ import android.os.UserManager
 import android.util.Log
 import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.Collator
@@ -23,7 +24,7 @@ object PrivateSpaceHelper {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
                 getPrivateSpaceProfile(context) != null
         } catch (e: Exception) {
-            Log.w(TAG, "Private Space support check failed", e)
+            Log.w(TAG, "private_space_support_check_failed reason=${e.javaClass.simpleName}")
             false
         }
     }
@@ -43,7 +44,7 @@ object PrivateSpaceHelper {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to resolve Private Space profile", e)
+            Log.w(TAG, "private_space_profile_resolve_failed reason=${e.javaClass.simpleName}")
             null
         }
     }
@@ -69,6 +70,8 @@ object PrivateSpaceHelper {
             val um = context.getSystemService(Context.USER_SERVICE) as? UserManager
                 ?: return@withContext true
             um.isQuietModeEnabled(profile)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "quiet_mode_read_failed reason=${e.javaClass.simpleName}")
             true
@@ -93,6 +96,8 @@ object PrivateSpaceHelper {
             )
             Log.i(TAG, "quiet_mode_requested requestedQuiet=$requestedQuiet outcome=$outcome")
             outcome
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: SecurityException) {
             // Only the foreground default launcher may change quiet mode.
             Log.w(TAG, "quiet_mode_request_denied")
@@ -135,14 +140,18 @@ object PrivateSpaceHelper {
                             pApps.add(model)
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "Failed loading apps for a profile", e)
+                    Log.w(TAG, "private_space_profile_apps_failed reason=${e.javaClass.simpleName}")
                 }
             }
             pApps.sortWith(compareBy(collator) { it.appLabel })
             pApps
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            Log.w(TAG, "loadPrivateSpaceApps failed", e)
+            Log.w(TAG, "private_space_apps_load_failed reason=${e.javaClass.simpleName}")
             emptyList()
         }
     }

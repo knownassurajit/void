@@ -369,7 +369,7 @@ class EventLogWrapper(private val context: Context) {
                 }
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w("EventLogWrapper", "getScreenUnlocks_failed reason=${e.javaClass.simpleName}")
         }
         return unlocks
     }

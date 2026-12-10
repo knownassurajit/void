@@ -204,7 +204,11 @@ fun AppDrawerScreen(
         // Profile broadcasts come from the system, which still reaches a non-exported receiver.
         androidx.core.content.ContextCompat.registerReceiver(context, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         onDispose {
-            runCatching { context.unregisterReceiver(receiver) }
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (_: Exception) {
+                // Already unregistered
+            }
         }
     }
 
@@ -434,7 +438,7 @@ private fun ColumnScope.AppDrawerAppList(
             .padding(horizontal = VoidDimens.screenPadding)
     ) {
         if (showPrivateSpaceInSearch) {
-            item(key = "private_search_result") {
+            item(key = "private_search_result", contentType = "private_search") {
                 AppDrawerPrivateSpaceSearchRow(
                     isLocked = isPrivateSpaceLocked,
                     iconColor = privateIconColor,
@@ -446,7 +450,7 @@ private fun ColumnScope.AppDrawerAppList(
 
         groupedApps.forEach { (letter, apps) ->
             if (showAlphabetCategories) {
-                item(key = "header_$letter") {
+                item(key = "header_$letter", contentType = "letter_header") {
                     // A heading, so a screen reader can jump letter by letter through a long list.
                     Text(
                         text = letter,
@@ -462,7 +466,8 @@ private fun ColumnScope.AppDrawerAppList(
                 items = apps,
                 key = { index, app ->
                     "drawer_${letter}_${app.appPackage}_${app.user}_${app.id}_$index"
-                }
+                },
+                contentType = { _, _ -> "app_row" }
             ) { _, app ->
                 AppDrawerItem(
                     app = app,
@@ -477,10 +482,10 @@ private fun ColumnScope.AppDrawerAppList(
             // Bottom placement: the header carries the controls. Search-bar placement: the controls sit
             // next to the search field and the header only labels the private apps while they show.
             if (showBottomPrivateHeader || !isPrivateSpaceLocked) {
-                item(key = "private_divider") {
+                item(key = "private_divider", contentType = "private_divider") {
                     VoidSectionDivider()
                 }
-                item(key = "private_header") {
+                item(key = "private_header", contentType = "private_header") {
                     PrivateSpaceHeader(
                         iconColor = privateIconColor,
                         controls = if (showBottomPrivateHeader) {
@@ -502,7 +507,8 @@ private fun ColumnScope.AppDrawerAppList(
             if (!isPrivateSpaceLocked) {
                 itemsIndexed(
                     items = privateOnly,
-                    key = { index, app -> "private_${app.id}#$index" }
+                    key = { index, app -> "private_${app.id}#$index" },
+                    contentType = { _, _ -> "private_app_row" }
                 ) { _, app ->
                     AppDrawerItem(
                         app = app,

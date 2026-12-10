@@ -97,7 +97,11 @@ private fun NotificationList(notifications: List<NotificationGroup>, modifier: M
         contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.rowSpacing),
         verticalArrangement = Arrangement.spacedBy(VoidDimens.cardGap)
     ) {
-        items(items = notifications, key = { it.groupKey }) { group ->
+        items(
+            items = notifications,
+            key = { it.groupKey },
+            contentType = { "notification_group" }
+        ) { group ->
             DismissibleCard(
                 dismissLabel = dismissLabel,
                 onDismiss = { NotificationService.dismissNotificationsForPackage(group.packageName) },

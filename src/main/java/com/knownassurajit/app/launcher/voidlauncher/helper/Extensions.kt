@@ -1,27 +1,27 @@
 package com.knownassurajit.app.launcher.voidlauncher.helper
 
-import android.app.Activity
 import android.app.AppOpsManager
 import android.app.SearchManager
-import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.res.Resources
-import android.net.Uri
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.UserHandle
 import android.provider.Settings
+import android.util.Log
+import android.view.Display
 import android.view.View
-import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.RequiresApi
 import com.knownassurajit.app.launcher.voidlauncher.BuildConfig
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.Constants
-import java.util.Calendar
+import java.time.Instant
+import java.time.ZoneId
 
 fun View.hideKeyboard() {
     this.clearFocus()
@@ -34,20 +34,10 @@ fun View.showKeyboard(show: Boolean = true) {
     if (this.requestFocus())
         postDelayed({
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, InputMethodManager.HIDE_IMPLICIT_ONLY)
+            imm.showSoftInput(this, 0)
         }, 100)
 }
 
-
-@RequiresApi(Build.VERSION_CODES.Q)
-fun Activity.showLauncherSelector(requestCode: Int) {
-    val roleManager = getSystemService(Context.ROLE_SERVICE) as RoleManager
-    if (roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
-        val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
-        startActivityForResult(intent, requestCode)
-    } else
-        resetDefaultLauncher()
-}
 
 fun Context.resetDefaultLauncher() {
     try {
@@ -67,7 +57,7 @@ fun Context.resetDefaultLauncher() {
             PackageManager.DONT_KILL_APP
         )
     } catch (e: Exception) {
-        e.printStackTrace()
+        Log.w("Extensions", "resetDefaultLauncher_failed reason=${e.javaClass.simpleName}")
     }
 }
 
@@ -85,14 +75,19 @@ fun Context.resetLauncherViaFakeActivity() {
 fun Context.openSearch(query: String? = null) {
     val intent = Intent(Intent.ACTION_WEB_SEARCH)
     intent.putExtra(SearchManager.QUERY, query ?: "")
-    startActivity(intent)
+    try {
+        startActivity(intent)
+    } catch (_: Exception) {
+        // Ignore when no browser or web search handler is installed
+    }
 }
 
 fun Context.isEinkDisplay(): Boolean {
     return try {
-        val windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        windowManager.defaultDisplay.refreshRate <= Constants.MIN_ANIM_REFRESH_RATE
-    } catch (e: Exception) {
+        val displayManager = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val refreshRate = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate ?: return false
+        refreshRate <= Constants.MIN_ANIM_REFRESH_RATE
+    } catch (_: Exception) {
         false
     }
 }
@@ -106,8 +101,8 @@ fun Context.isPackageInstalled(packageName: String, userHandle: UserHandle = and
 @RequiresApi(Build.VERSION_CODES.Q)
 fun Context.appUsagePermissionGranted(): Boolean {
     val appOpsManager = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-    return appOpsManager.unsafeCheckOpNoThrow(
-        "android:get_usage_stats",
+    return appOpsManager.checkOpNoThrow(
+        AppOpsManager.OPSTR_GET_USAGE_STATS,
         android.os.Process.myUid(),
         packageName
     ) == AppOpsManager.MODE_ALLOWED
@@ -135,15 +130,13 @@ fun Context.formattedTimeSpent(timeSpent: Long): String {
     }
 }
 
-fun Long.convertEpochToMidnight(): Long {
-    val calendar = Calendar.getInstance()
-    calendar.timeInMillis = this
-    calendar.set(Calendar.HOUR_OF_DAY, 0)
-    calendar.set(Calendar.MINUTE, 0)
-    calendar.set(Calendar.SECOND, 0)
-    calendar.set(Calendar.MILLISECOND, 0)
-    return calendar.timeInMillis
-}
+fun Long.convertEpochToMidnight(): Long =
+    Instant.ofEpochMilli(this)
+        .atZone(ZoneId.systemDefault())
+        .toLocalDate()
+        .atStartOfDay(ZoneId.systemDefault())
+        .toInstant()
+        .toEpochMilli()
 
 fun Long.isDaySince(): Int = ((System.currentTimeMillis().convertEpochToMidnight() - this.convertEpochToMidnight())
         / Constants.ONE_DAY_IN_MILLIS).toInt()

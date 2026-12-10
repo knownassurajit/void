@@ -11,7 +11,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Android-green?style=flat-square&logo=android" alt="Platform">
   <img src="https://img.shields.io/badge/Min%20SDK-26%20(Oreo)-blue?style=flat-square" alt="Min SDK">
-  <img src="https://img.shields.io/badge/Target%20SDK-36%20(Android%2016)-blue?style=flat-square" alt="Target SDK">
+  <img src="https://img.shields.io/badge/Target%20SDK-37%20(Android%2017)-blue?style=flat-square" alt="Target SDK">
   <img src="https://img.shields.io/badge/Language-Kotlin-purple?style=flat-square&logo=kotlin" alt="Language">
   <img src="https://img.shields.io/badge/UI-Jetpack_Compose-orange?style=flat-square&logo=jetpack-compose" alt="UI">
   <img src="https://img.shields.io/badge/License-GPLv3-red?style=flat-square" alt="License">
@@ -65,11 +65,11 @@ graph TD
 
 VOID Launcher leverages the latest Android development stack for maximum performance and a minimal footprint.
 
-- **UI Framework**: [Jetpack Compose](https://developer.android.com/compose) with [Material 3](https://m3.material.io/).
-- **Programming Language**: 100% Kotlin.
-- **State Management**: Clean Architecture with Fragments/Single-Activity and shared `MainViewModel` using Kotlin Coroutines and Flow.
+- **UI Framework**: [Jetpack Compose](https://developer.android.com/compose) with [Material 3 Expressive](https://m3.material.io/) (`material3` 1.5.0 on Compose BOM `2026.12.00`), lifecycle-aware `collectAsStateWithLifecycle`, and `androidx.navigationevent` predictive back handling.
+- **Programming Language**: 100% Kotlin (targeting JDK 17 / Android SDK 37, using `java.time` and API 33+ `PackageManager` typed-flags compat helpers).
+- **State Management**: Clean Architecture with Single-Activity (`MainActivity`) and `ViewModel` state holders using Kotlin Coroutines and `StateFlow`.
 - **Notification Processing**: Deterministic summaries run entirely on-device without an AI service or network request.
-- **Background Tasks**: Powered by `WorkManager` for reliable, low-impact operations like wallpaper updates.
+- **Background Tasks**: Powered by `WorkManager` for reliable, low-impact operations including note reminders and weekly network-connected library/font refreshes (`LibraryUpdateScheduler` / `LibraryUpdateWorker`).
 - **Persistence**: Hybrid approach using `SharedPreferences` and JSON for lightweight, fast data access.
 
 ---
@@ -79,7 +79,7 @@ VOID Launcher leverages the latest Android development stack for maximum perform
 ### Prerequisites
 - **Android Studio Koala** (or newer)
 - **JDK 17** or **JDK 21**
-- **Android SDK Platform 36**
+- **Android SDK Platform 37**
 
 ### Building from Source
 

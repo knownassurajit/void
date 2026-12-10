@@ -2,22 +2,14 @@ package com.knownassurajit.app.launcher.voidlauncher.helper
 
 import android.annotation.SuppressLint
 import android.app.SearchManager
-import android.app.WallpaperManager
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
 import android.content.res.Configuration
 import android.content.res.Configuration.UI_MODE_NIGHT_YES
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.Point
-import android.net.Uri
 import android.os.Build
 import android.os.UserHandle
 import android.os.UserManager
@@ -28,27 +20,21 @@ import android.provider.Settings
 import android.util.DisplayMetrics
 import android.util.Log
 import android.util.TypedValue
-import android.view.View
 import android.view.WindowManager
-import android.view.animation.LinearInterpolator
 import android.widget.Toast
 import androidx.annotation.AttrRes
 import androidx.annotation.ColorInt
 import androidx.annotation.RequiresApi
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import com.knownassurajit.app.launcher.voidlauncher.BuildConfig
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
 import com.knownassurajit.app.launcher.voidlauncher.data.Constants
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.Collator
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -121,15 +107,20 @@ suspend fun getAppsList(
             if (includeRegularApps && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val pinned = try {
                     getPinnedShortcuts(context, prefs, collator)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
+                    Log.w("Utils", "getPinnedShortcuts_failed reason=${e.javaClass.simpleName}")
                     emptyList()
                 }
                 appList.addAll(pinned)
             }
 
             appList.sortWith(compareBy(collator) { it.appLabel })
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w("Utils", "getAppsList_failed reason=${e.javaClass.simpleName}")
         }
         appList
     }
@@ -169,7 +160,7 @@ private suspend fun getPinnedShortcuts(
                         }
                     }
                 } catch (e: SecurityException) {
-                    e.printStackTrace()
+                    Log.w("Utils", "getPinnedShortcuts_denied reason=${e.javaClass.simpleName}")
                 }
             }
         }
@@ -216,7 +207,7 @@ fun getDefaultLauncherPackage(context: Context): String {
     intent.action = Intent.ACTION_MAIN
     intent.addCategory(Intent.CATEGORY_HOME)
     val packageManager = context.packageManager
-    val result = packageManager.resolveActivity(intent, 0)
+    val result = packageManager.resolveActivityCompat(intent, 0)
     return if (result?.activityInfo != null) {
         result.activityInfo.packageName
     } else "android"
@@ -226,7 +217,11 @@ fun getDefaultLauncherPackage(context: Context): String {
 fun openSearch(context: Context) {
     val intent = Intent(Intent.ACTION_WEB_SEARCH)
     intent.putExtra(SearchManager.QUERY, "")
-    context.startActivity(intent)
+    try {
+        context.startActivity(intent)
+    } catch (e: Exception) {
+        Log.w("Utils", "openSearch failed: ${e.javaClass.simpleName}")
+    }
 }
 
 @SuppressLint("WrongConstant", "PrivateApi")
@@ -238,7 +233,7 @@ fun expandNotificationDrawer(context: Context) {
         val method = statusBarManager.getMethod("expandNotificationsPanel")
         method.invoke(statusBarService)
     } catch (e: Exception) {
-        e.printStackTrace()
+        Log.w("Utils", "expandNotificationDrawer_failed reason=${e.javaClass.simpleName}")
     }
 }
 
@@ -247,7 +242,7 @@ fun openDialerApp(context: Context) {
         val sendIntent = Intent(Intent.ACTION_DIAL)
         context.startActivity(sendIntent)
     } catch (e: Exception) {
-        e.printStackTrace()
+        Log.w("Utils", "openDialerApp_failed reason=${e.javaClass.simpleName}")
     }
 }
 
@@ -256,7 +251,7 @@ fun openCameraApp(context: Context) {
         val sendIntent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
         context.startActivity(sendIntent)
     } catch (e: Exception) {
-        e.printStackTrace()
+        Log.w("Utils", "openCameraApp_failed reason=${e.javaClass.simpleName}")
     }
 }
 
@@ -265,7 +260,7 @@ fun openAlarmApp(context: Context) {
         val intent = Intent(AlarmClock.ACTION_SHOW_ALARMS)
         context.startActivity(intent)
     } catch (e: Exception) {
-        Log.d("TAG", e.toString())
+        Log.w("Utils", "openAlarmApp_failed reason=${e.javaClass.simpleName}")
     }
 }
 
@@ -283,7 +278,7 @@ fun openCalendar(context: Context) {
             intent.addCategory(Intent.CATEGORY_APP_CALENDAR)
             context.startActivity(intent)
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w("Utils", "openCalendar_failed reason=${e.javaClass.simpleName}")
         }
     }
 }
@@ -303,13 +298,24 @@ fun isAccessServiceEnabled(context: Context): Boolean {
 
 fun isTablet(context: Context): Boolean {
     val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-    val metrics = DisplayMetrics()
-    windowManager.defaultDisplay.getMetrics(metrics)
-    val widthInches = metrics.widthPixels / metrics.xdpi
-    val heightInches = metrics.heightPixels / metrics.ydpi
+    val displayMetrics = context.resources.displayMetrics
+    val widthPx: Int
+    val heightPx: Int
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val bounds = windowManager.currentWindowMetrics.bounds
+        widthPx = bounds.width()
+        heightPx = bounds.height()
+    } else {
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getMetrics(metrics)
+        widthPx = metrics.widthPixels
+        heightPx = metrics.heightPixels
+    }
+    val widthInches = widthPx / displayMetrics.xdpi
+    val heightInches = heightPx / displayMetrics.ydpi
     val diagonalInches = sqrt(widthInches.toDouble().pow(2.0) + heightInches.toDouble().pow(2.0))
-    if (diagonalInches >= 7.0) return true
-    return false
+    return diagonalInches >= 7.0
 }
 
 fun Context.isDarkThemeOn(): Boolean {
@@ -319,27 +325,33 @@ fun Context.isDarkThemeOn(): Boolean {
 
 fun Context.openUrl(url: String) {
     if (url.isEmpty()) return
-    val intent = Intent(Intent.ACTION_VIEW)
-    intent.data = Uri.parse(url)
-    startActivity(intent)
+    val intent = Intent(Intent.ACTION_VIEW, url.toUri())
+    try {
+        startActivity(intent)
+    } catch (e: Exception) {
+        Log.w("Utils", "openUrl failed: ${e.javaClass.simpleName}")
+    }
 }
 
 fun Context.isSystemApp(packageName: String): Boolean {
     if (packageName.isBlank()) return true
     return try {
-        val applicationInfo = packageManager.getApplicationInfo(packageName, 0)
+        val applicationInfo = packageManager.getApplicationInfoCompat(packageName, 0)
         ((applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)
                 || (applicationInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0))
     } catch (e: Exception) {
-        e.printStackTrace()
+        Log.w("Utils", "isSystemApp_failed reason=${e.javaClass.simpleName}")
         false
     }
 }
 
 fun Context.uninstall(packageName: String) {
-    val intent = Intent(Intent.ACTION_DELETE)
-    intent.data = Uri.parse("package:$packageName")
-    startActivity(intent)
+    val intent = Intent(Intent.ACTION_DELETE, "package:$packageName".toUri())
+    try {
+        startActivity(intent)
+    } catch (e: Exception) {
+        Log.w("Utils", "uninstall failed: ${e.javaClass.simpleName}")
+    }
 }
 
 @ColorInt
@@ -362,7 +374,11 @@ fun Context.shareApp() {
     }
 
     val shareIntent = Intent.createChooser(sendIntent, null)
-    startActivity(shareIntent)
+    try {
+        startActivity(shareIntent)
+    } catch (e: Exception) {
+        Log.w("Utils", "shareApp failed: ${e.javaClass.simpleName}")
+    }
 }
 
 fun Context.rateApp() {
@@ -373,7 +389,11 @@ fun Context.rateApp() {
     var flags = Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
     flags = flags or Intent.FLAG_ACTIVITY_NEW_DOCUMENT
     intent.addFlags(flags)
-    startActivity(intent)
+    try {
+        startActivity(intent)
+    } catch (e: Exception) {
+        Log.w("Utils", "rateApp failed: ${e.javaClass.simpleName}")
+    }
 }
 
 @RequiresApi(Build.VERSION_CODES.N_MR1)
@@ -403,12 +423,36 @@ fun Context.deletePinnedShortcut(packageName: String, shortcutIdToDelete: String
     } catch (e: SecurityException) {
         // Handle cases where the app doesn't have permission
         // (e.g., not the default launcher or active voice interaction service)
-        Log.e("ShortcutHelper", "Permission denied to modify pinned shortcuts for $packageName", e)
+        Log.e("ShortcutHelper", "delete_pinned_shortcut_denied reason=${e.javaClass.simpleName}")
     } catch (e: IllegalStateException) {
         // Handle cases where the user profile is locked or not running
-        Log.e("ShortcutHelper", "User profile unavailable for modifying pinned shortcuts for $packageName", e)
+        Log.e("ShortcutHelper", "delete_pinned_shortcut_unavailable reason=${e.javaClass.simpleName}")
     } catch (e: Exception) {
         // Handle other potential exceptions (like RemoteException wrapped)
-        Log.e("ShortcutHelper", "Failed to modify pinned shortcuts for $packageName", e)
+        Log.e("ShortcutHelper", "delete_pinned_shortcut_failed reason=${e.javaClass.simpleName}")
     }
 }
+
+fun PackageManager.getApplicationInfoCompat(packageName: String, flags: Int = 0): ApplicationInfo =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(flags.toLong()))
+    } else {
+        @Suppress("DEPRECATION")
+        getApplicationInfo(packageName, flags)
+    }
+
+fun PackageManager.resolveActivityCompat(intent: Intent, flags: Int = 0): ResolveInfo? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        resolveActivity(intent, PackageManager.ResolveInfoFlags.of(flags.toLong()))
+    } else {
+        @Suppress("DEPRECATION")
+        resolveActivity(intent, flags)
+    }
+
+fun PackageManager.queryIntentActivitiesCompat(intent: Intent, flags: Int = 0): List<ResolveInfo> =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(flags.toLong()))
+    } else {
+        @Suppress("DEPRECATION")
+        queryIntentActivities(intent, flags)
+    }

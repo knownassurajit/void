@@ -6,12 +6,16 @@ plugins {
 
 android {
     namespace = "com.knownassurajit.app.launcher.voidlauncher"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.knownassurajit.app.launcher.voidlauncher"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
 
         // Deterministic versioning formula
         val major = 0
@@ -88,6 +92,7 @@ dependencies {
     implementation(libs.navigationevent)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.compose.ui.text.google.fonts)
 
@@ -95,6 +100,8 @@ dependencies {
     implementation(libs.profileinstaller)
 
     testImplementation(libs.junit)
+    testImplementation(libs.work.testing)
+    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.compose.ui.test.junit4)

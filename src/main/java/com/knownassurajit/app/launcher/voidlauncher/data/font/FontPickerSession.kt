@@ -43,6 +43,6 @@ class FontPickerSession(
     fun prefetchSample(spec: FontSpec) {
         if (!spec.needsDownload || spec.isLargeDownload) return
         val firstRequest = synchronized(lock) { sampled.add(spec.id) }
-        if (firstRequest) ensureLoaded(spec, FontCoverage.Sample)
+        if (firstRequest) ensureLoaded(spec, FontCoverage.Sample).let {}
     }
 }

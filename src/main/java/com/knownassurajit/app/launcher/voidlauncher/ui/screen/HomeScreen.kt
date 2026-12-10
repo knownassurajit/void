@@ -17,17 +17,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -40,12 +40,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -78,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
@@ -92,6 +95,8 @@ import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeReorderHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.getAppsList
+import com.knownassurajit.app.launcher.voidlauncher.helper.resolveActivityCompat
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSearchField
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSectionDivider
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.HomeEdgeExclusionStrips
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.HomeSwipeGate
@@ -110,7 +115,9 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeColor
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.resolve
 import kotlinx.coroutines.launch
-import androidx.activity.compose.BackHandler
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 
 // ── Alignment helpers ──
 
@@ -190,7 +197,7 @@ private fun openScreenTimeDestination(context: android.content.Context) {
     ).filterNotNull()
 
     val resolvedIntent = candidateIntents.firstOrNull { intent ->
-        packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null
+        packageManager.resolveActivityCompat(intent, PackageManager.MATCH_DEFAULT_ONLY) != null
     }
 
     if (resolvedIntent != null) {
@@ -258,7 +265,11 @@ fun HomeScreen(
     ) { homeSwipeSettings(state, prefs) }
 
     // Consume back press only while home is the current destination.
-    BackHandler(enabled = swipeGate.isOnTop) { /* home is the root */ }
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = swipeGate.isOnTop,
+        onBackCompleted = {}
+    )
 
     HomeSwipeRestore(state = swipeState, gate = swipeGate, motion = motion)
 
@@ -778,7 +789,7 @@ private fun HomeFooterBlock(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun HomeAppPickerSheet(
     currentApps: List<HomeApp>,
@@ -789,7 +800,10 @@ private fun HomeAppPickerSheet(
     val context = LocalContext.current
     val prefs = remember { Prefs.get(context) }
     val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     val allApps = remember { mutableStateListOf<AppModel>() }
     var search by remember { mutableStateOf("") }
     val addLabel = stringResource(R.string.home_apps_add_action)
@@ -849,11 +863,13 @@ private fun HomeAppPickerSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = VoidDimens.screenPadding)
         ) {
             Text(
                 stringResource(R.string.home_apps_picker_title),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
@@ -899,60 +915,71 @@ private fun HomeAppPickerSheet(
                 }
             }
             VoidSectionDivider(modifier = Modifier.padding(vertical = VoidDimens.rowSpacing))
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = { Text(stringResource(R.string.search_apps_to_add)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    focusedBorderColor = MaterialTheme.colorScheme.outline,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
-                ),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+            VoidSearchField(
+                query = search,
+                onQueryChange = { search = it },
+                hint = stringResource(R.string.search_apps_to_add),
+                clearDescription = stringResource(R.string.font_search_clear)
             )
             Spacer(modifier = Modifier.height(VoidDimens.rowSpacing))
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
+                contentPadding = PaddingValues(bottom = VoidDimens.sectionSpacing)
             ) {
                 itemsIndexed(
                     items = filtered,
-                    key = { index, app -> "lib_${app.id}_$index" }
+                    key = { index, app -> "lib_${app.id}_$index" },
+                    contentType = { _, _ -> "home_picker_app" }
                 ) { _, app ->
                     val isOnHome = selectedApps.any { it.packageName == app.appPackage }
-                    val canAdd = !isOnHome && selectedApps.size < maxApps && app is AppModel.App
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = VoidDimens.minTouchTarget)
-                            // An app already on Home, or any app once Home is full, is not a target: TalkBack says so.
-                            .clickable(enabled = canAdd, onClickLabel = addLabel) {
-                                if (canAdd) {
-                                    val a = app as? AppModel.App ?: return@clickable
-                                    persistDense(
-                                        selectedApps.toList() + HomeApp(
-                                            position = selectedApps.size + 1,
-                                            label = a.appLabel,
-                                            packageName = a.appPackage,
-                                            activityClassName = a.activityClassName,
-                                            userString = a.user.toString(),
-                                            isShortcut = false,
-                                            shortcutId = ""
-                                        )
+                    val appModel = app as? AppModel.App
+                    val canAdd = !isOnHome && selectedApps.size < maxApps && appModel != null
+                    ListItem(
+                        onClick = {
+                            if (appModel != null) {
+                                persistDense(
+                                    selectedApps.toList() + HomeApp(
+                                        position = selectedApps.size + 1,
+                                        label = appModel.appLabel,
+                                        packageName = appModel.appPackage,
+                                        activityClassName = appModel.activityClassName,
+                                        userString = appModel.user.toString(),
+                                        isShortcut = false,
+                                        shortcutId = ""
+                                    )
+                                )
+                            }
+                        },
+                        enabled = canAdd,
+                        trailingContent = when {
+                            isOnHome -> {
+                                {
+                                    Icon(
+                                        Icons.Outlined.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
-                            .then(if (isOnHome) Modifier.semantics { stateDescription = onHomeLabel } else Modifier)
-                            .padding(vertical = VoidDimens.rowSpacing + VoidDimens.compactSpacing),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            selectedApps.size < maxApps -> {
+                                {
+                                    // The row already says "add" as its action; the icon is decoration.
+                                    Icon(
+                                        Icons.Outlined.Add,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            else -> null
+                        },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                        modifier = Modifier.semantics {
+                            if (canAdd) onClick(label = addLabel, action = null)
+                            if (isOnHome) stateDescription = onHomeLabel
+                        }
                     ) {
                         Text(
                             text = app.appLabel,
@@ -960,27 +987,9 @@ private fun HomeAppPickerSheet(
                             color = if (isOnHome) MaterialTheme.colorScheme.onSurfaceVariant
                             else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (isOnHome) {
-                            Icon(
-                                Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        } else if (selectedApps.size < maxApps) {
-                            // The row already says "add" as its action; the icon is decoration.
-                            Icon(
-                                Icons.Outlined.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
-                }
-                item(key = "picker_bottom") {
-                    Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing))
                 }
             }
         }

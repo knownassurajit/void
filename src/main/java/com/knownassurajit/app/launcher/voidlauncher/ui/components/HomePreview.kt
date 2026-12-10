@@ -38,8 +38,8 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeColor
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.resolve
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 /** What a Settings preview draws. */
 enum class SettingsPreviewTarget {
@@ -107,9 +107,11 @@ private fun ColumnScope.PreviewClockSection(state: MainUiState, weight: Float) {
             state.showSeconds -> "h:mm:ss a"
             else -> "h:mm a"
         }
-        SimpleDateFormat(pattern, locale).format(Date()).uppercase(locale)
+        DateTimeFormatter.ofPattern(pattern, locale).format(LocalDateTime.now()).uppercase(locale)
     }
-    val date = remember(locale) { SimpleDateFormat("EEE, d MMM", locale).format(Date()).uppercase(locale) }
+    val date = remember(locale) {
+        DateTimeFormatter.ofPattern("EEE, d MMM", locale).format(LocalDateTime.now()).uppercase(locale)
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()

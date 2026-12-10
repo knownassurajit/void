@@ -31,6 +31,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -252,6 +253,8 @@ fun SettingSliderItem(
     val isHolding = isDragged || isPressed
     LaunchedEffect(isHolding) { onHoldingChanged?.invoke(isHolding) }
     val shownValue = valueText(value)
+    val sliderState = remember(range) { SliderState(value = value, trackRange = range) }
+    sliderState.value = value
 
     SegmentedListItem(
         shapes = segmentShapes(),
@@ -264,9 +267,11 @@ fun SettingSliderItem(
             Column {
                 Subtitle(subtitle)
                 Slider(
-                    value = value,
-                    onValueChange = onChanged,
-                    valueRange = range,
+                    state = sliderState,
+                    onValueChange = {
+                        sliderState.value = it
+                        onChanged(it)
+                    },
                     interactionSource = interactionSource,
                     modifier = Modifier.semantics { stateDescription = shownValue }
                 )

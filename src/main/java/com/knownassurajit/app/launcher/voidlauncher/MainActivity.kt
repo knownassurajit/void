@@ -6,7 +6,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.view.WindowCompat
@@ -16,7 +15,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
@@ -125,6 +123,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager.initializeCache(this@MainActivity)
+        }
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            com.knownassurajit.app.launcher.voidlauncher.helper.LibraryUpdateScheduler.scheduleWeekly(this@MainActivity)
         }
 
         val pkgFilter = IntentFilter().apply {
@@ -254,7 +255,8 @@ class MainActivity : ComponentActivity() {
                             // on top of the back stack, and resumed once no transition moves it any
                             // more. A swipe that starts while a panel is still leaving would stack a
                             // second panel on top.
-                            val topEntry by navController.currentBackStackEntryFlow.collectAsState(navController.currentBackStackEntry)
+                            val topEntry by navController.currentBackStackEntryFlow
+                                .collectAsStateWithLifecycle(navController.currentBackStackEntry)
                             val homeLifecycle by homeEntry.lifecycle.currentStateAsState()
                             HomeScreen(
                                 state = uiState,

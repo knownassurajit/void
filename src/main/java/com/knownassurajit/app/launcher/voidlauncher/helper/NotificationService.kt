@@ -31,7 +31,7 @@ class NotificationService : NotificationListenerService() {
             try {
                 instance?.cancelNotification(key)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to dismiss notification: ${e.message}")
+                Log.e(TAG, "dismiss_failed reason=${e.javaClass.simpleName}")
             }
         }
 
@@ -44,7 +44,7 @@ class NotificationService : NotificationListenerService() {
                         ?.forEach { sbn -> service.cancelNotification(sbn.key) }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to dismiss package notifications: ${e.message}")
+                Log.e(TAG, "dismiss_package_failed reason=${e.javaClass.simpleName}")
             }
         }
 
@@ -53,7 +53,7 @@ class NotificationService : NotificationListenerService() {
             try {
                 instance?.cancelAllNotifications()
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to dismiss all notifications: ${e.message}")
+                Log.e(TAG, "dismiss_all_failed reason=${e.javaClass.simpleName}")
             }
         }
     }
@@ -111,9 +111,9 @@ class NotificationService : NotificationListenerService() {
 
                 val appLabel = try {
                     packageManager.getApplicationLabel(
-                        packageManager.getApplicationInfo(pkg, 0)
+                        packageManager.getApplicationInfoCompat(pkg, 0)
                     ).toString()
-                } catch (e: Exception) { pkg }
+                } catch (_: Exception) { pkg }
 
                 NotificationGroup(
                     groupKey = pkg,
@@ -129,7 +129,7 @@ class NotificationService : NotificationListenerService() {
             notificationsLiveData.postValue(resultList)
             _notificationsState.value = resultList
         } catch (e: Exception) {
-            Log.e(TAG, "Error updating notifications: ${e.message}")
+            Log.e(TAG, "notification_update_failed reason=${e.javaClass.simpleName}")
         }
     }
 

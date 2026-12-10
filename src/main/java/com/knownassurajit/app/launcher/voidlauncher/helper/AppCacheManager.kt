@@ -3,6 +3,7 @@ package com.knownassurajit.app.launcher.voidlauncher.helper
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,6 +16,7 @@ import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
 import java.io.File
 
 object AppCacheManager {
+    private const val TAG = "AppCacheManager"
     private val _appCacheFlow = MutableStateFlow<List<AppModel>>(emptyList())
     val appCacheFlow: StateFlow<List<AppModel>> = _appCacheFlow.asStateFlow()
 
@@ -65,8 +67,10 @@ object AppCacheManager {
                         }
                     }
                     _appCacheFlow.value = list
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    Log.w(TAG, "cache_init_failed reason=${e.javaClass.simpleName}")
                 }
             }
         }
@@ -100,8 +104,10 @@ object AppCacheManager {
             }
             val cacheFile = File(context.filesDir, CACHE_FILE_NAME)
             cacheFile.writeText(jsonArray.toString())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.w(TAG, "cache_sync_failed reason=${e.javaClass.simpleName}")
         }
     }
 }

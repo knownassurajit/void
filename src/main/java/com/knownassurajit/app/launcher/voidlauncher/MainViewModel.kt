@@ -13,7 +13,6 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
-import androidx.work.WorkManager
 import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
 import com.knownassurajit.app.launcher.voidlauncher.data.Constants
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
@@ -28,8 +27,10 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.usageStats.EventLogWr
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.LaunchAnimation
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.launchAnimation
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.PanelEdge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.Calendar
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 
@@ -488,13 +489,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val eventLogWrapper = EventLogWrapper(
             appContext)
         // Start of today in millis
-        val calendar = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val startTime = calendar.timeInMillis
+        val startTime = LocalDate.now()
+            .atStartOfDay(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
         val endTime = System.currentTimeMillis()
 
         val timeSpent = eventLogWrapper.aggregateSimpleUsageStats(
@@ -520,8 +518,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         prefs.clockAppUser = android.os.Process.myUserHandle().toString()
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                e.printStackTrace()
+                Log.w(TAG, "setDefaultClockApp_failed reason=${e.javaClass.simpleName}")
             }
         }
     }

@@ -1,7 +1,6 @@
 package com.knownassurajit.app.launcher.voidlauncher.ui.components
 
 import android.text.format.Formatter
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -27,13 +25,14 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -41,7 +40,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,12 +47,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
@@ -107,7 +108,7 @@ fun FontPicker(
     val resources = LocalResources.current
     val repository = remember(context) { FontRepository.get(context) }
     val gmsAvailable = remember(context) { FeatureAvailability.isGoogleFontsProviderAvailable(context) }
-    val states by repository.states.collectAsState()
+    val states by repository.states.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -141,7 +142,10 @@ fun FontPicker(
         snapshotFlow { query to kind }.drop(1).collect { listState.scrollToItem(0) }
     }
 
-    BackHandler(onBack = onDismiss)
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        onBackCompleted = onDismiss
+    )
 
     val title = stringResource(R.string.select_font)
     Surface(
@@ -174,14 +178,14 @@ fun FontPicker(
                 FontKindChips(selected = kind, onSelected = { kind = it })
                 LazyColumn(modifier = Modifier.fillMaxSize().selectableGroup(), state = listState) {
                     if (groups.isEmpty()) {
-                        item(key = "no_matches") { FontNoMatches() }
+                        item(key = "no_matches", contentType = "no_matches") { FontNoMatches() }
                     }
                     groups.forEach { group ->
-                        stickyHeader(key = "header_${group.source}") { FontGroupHeader(group.source) }
+                        stickyHeader(key = "header_${group.source}", contentType = "header") { FontGroupHeader(group.source) }
                         if (group.needsProvider) {
-                            item(key = "provider_unavailable") { FontProviderUnavailableRow() }
+                            item(key = "provider_unavailable", contentType = "provider_unavailable") { FontProviderUnavailableRow() }
                         } else {
-                            items(group.fonts, key = { it.id }) { spec ->
+                            items(group.fonts, key = { it.id }, contentType = { "font_row" }) { spec ->
                                 FontRow(
                                     spec = spec,
                                     applied = spec.id == selectedId,
@@ -209,6 +213,7 @@ fun FontPicker(
  * A downloadable family is drawn in its own face once its sample load finished, until then in the
  * default face with a progress hint.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FontSpecimenCard(
     spec: FontSpec,
@@ -239,9 +244,8 @@ private fun FontSpecimenCard(
                     modifier = Modifier.weight(1f)
                 )
                 if (!sampleReady) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(VoidDimens.fontStateIconSize),
-                        strokeWidth = VoidDimens.fontProgressStrokeWidth
+                    LoadingIndicator(
+                        modifier = Modifier.size(VoidDimens.fontStateIconSize)
                     )
                 }
             }
@@ -281,9 +285,8 @@ private fun FontSpecimenCard(
                 )
                 Button(onClick = onApply, enabled = !applied && !downloading) {
                     if (downloading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(FilterChipDefaults.IconSize),
-                            strokeWidth = VoidDimens.fontProgressStrokeWidth
+                        LoadingIndicator(
+                            modifier = Modifier.size(FilterChipDefaults.IconSize)
                         )
                     } else {
                         Text(stringResource(if (applied) R.string.font_applied else R.string.font_apply))
@@ -294,6 +297,7 @@ private fun FontSpecimenCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FontPickerTopBar(title: String, onDismiss: () -> Unit) {
     Row(
@@ -304,7 +308,7 @@ private fun FontPickerTopBar(title: String, onDismiss: () -> Unit) {
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleLargeEmphasized,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f).semantics { heading() }
         )
@@ -376,10 +380,9 @@ private fun FontGroupHeader(source: FontSource) {
 @Composable
 private fun FontProviderUnavailableRow() {
     ListItem(
-        headlineContent = { Text(stringResource(R.string.font_provider_unavailable)) },
         leadingContent = { Icon(Icons.Outlined.CloudOff, contentDescription = null) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background)
-    )
+    ) { Text(stringResource(R.string.font_provider_unavailable)) }
 }
 
 @Composable
@@ -415,13 +418,8 @@ private fun FontRow(
     val family = if (showOwnFace) FontFamilies.familyFor(spec, FontCoverage.Sample) else null
 
     ListItem(
-        headlineContent = {
-            Text(
-                text = spec.displayName,
-                style = MaterialTheme.typography.titleMedium,
-                fontFamily = family
-            )
-        },
+        selected = previewed,
+        onClick = onClick,
         supportingContent = {
             Column {
                 Text(
@@ -435,25 +433,26 @@ private fun FontRow(
         },
         trailingContent = { FontRowTrailingIcon(applied, rowState, spec.needsDownload) },
         colors = ListItemDefaults.colors(
-            containerColor = if (previewed) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.background
-            }
+            containerColor = MaterialTheme.colorScheme.background,
+            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer
         ),
-        modifier = Modifier
-            .selectable(selected = previewed, role = Role.RadioButton, onClick = onClick)
-            .semantics { stateDescription = stateText }
-    )
+        modifier = Modifier.semantics { stateDescription = stateText }
+    ) {
+        Text(
+            text = spec.displayName,
+            style = MaterialTheme.typography.titleMedium,
+            fontFamily = family
+        )
+    }
 }
 
 // A load in flight or a failure wins over the checkmark: a selected row that is not applied yet must say so.
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun FontRowTrailingIcon(selected: Boolean, rowState: FontRowState, needsDownload: Boolean) {
     when {
-        rowState == FontRowState.Downloading -> CircularProgressIndicator(
-            modifier = Modifier.size(VoidDimens.fontStateIconSize),
-            strokeWidth = VoidDimens.fontProgressStrokeWidth
+        rowState == FontRowState.Downloading -> LoadingIndicator(
+            modifier = Modifier.size(VoidDimens.fontStateIconSize)
         )
         rowState == FontRowState.Failed -> Icon(
             Icons.Default.Refresh,

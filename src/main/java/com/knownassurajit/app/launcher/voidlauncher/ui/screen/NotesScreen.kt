@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -53,8 +53,8 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -89,13 +89,13 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.sp
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.NoteItem
 import com.knownassurajit.app.launcher.voidlauncher.data.NoteRepository
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
 import com.knownassurajit.app.launcher.voidlauncher.helper.NoteReminderScheduler
+import com.knownassurajit.app.launcher.voidlauncher.helper.resolveActivityCompat
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.PanelMessage
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidPanelTitle
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSectionDivider
@@ -105,6 +105,11 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.SwipeAxis
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.LocalPanelEdge
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.PanelEdge
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.launch
 
 /**
@@ -308,7 +313,7 @@ fun NotesScreen(onBack: () -> Unit) {
                         onOptions = { optionsFor = it }
                     )
                     if (completed.isNotEmpty()) {
-                        item(key = "completed_header") {
+                        item(key = "completed_header", contentType = "completed_header") {
                             Text(
                                 text = stringResource(R.string.notes_completed_header, completed.size),
                                 style = MaterialTheme.typography.labelLarge,
@@ -402,7 +407,11 @@ private fun LazyListScope.noteGroup(
     onEdit: (NoteItem) -> Unit,
     onOptions: (NoteItem) -> Unit
 ) {
-    itemsIndexed(items = notes, key = { _, note -> note.id }) { index, note ->
+    itemsIndexed(
+        items = notes,
+        key = { _, note -> note.id },
+        contentType = { _, _ -> "note_row" }
+    ) { index, note ->
         val shapes = ListItemDefaults.segmentedShapes(index, notes.size)
         val dismissState = rememberSwipeToDismissBoxState()
         SwipeToDismissBox(
@@ -473,8 +482,8 @@ private fun NoteCard(
         supportingContent = if (reminderTime != null && reminderTime > 0L) {
             {
                 val formatted = remember(reminderTime) {
-                    java.text.SimpleDateFormat("EEE d MMM · h:mm a", java.util.Locale.getDefault())
-                        .format(java.util.Date(reminderTime))
+                    DateTimeFormatter.ofPattern("EEE d MMM · h:mm a", Locale.getDefault())
+                        .format(Instant.ofEpochMilli(reminderTime).atZone(ZoneId.systemDefault()))
                 }
                 Text(
                     text = formatted,
@@ -507,49 +516,53 @@ private fun NoteCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoteOptionsSheet(
     note: NoteItem,
     onDismiss: () -> Unit,
     onAction: (NoteAction) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
-        Text(
-            text = note.text,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.rowSpacing)
-        )
-        noteActionsFor(note).forEach { action ->
-            val (icon, label) = noteActionPresentation(note, action)
-            val destructive = action == NoteAction.Delete
-            ListItem(
-                headlineContent = {
+        Column(modifier = Modifier.navigationBarsPadding()) {
+            Text(
+                text = note.text,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.rowSpacing)
+            )
+            noteActionsFor(note).forEach { action ->
+                val (icon, label) = noteActionPresentation(note, action)
+                val destructive = action == NoteAction.Delete
+                ListItem(
+                    onClick = { onAction(action) },
+                    leadingContent = {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+                ) {
                     Text(
                         text = label,
                         color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                     )
-                },
-                leadingContent = {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                modifier = Modifier.clickable { onAction(action) }
-            )
+                }
+            }
+            Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing))
         }
-        Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing))
     }
 }
 
@@ -591,6 +604,13 @@ private fun NoteEditDialog(
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.outline,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface
+                ),
                 textStyle = MaterialTheme.typography.bodyLarge,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (trimmed.isNotEmpty()) onSave(trimmed) })
@@ -663,18 +683,8 @@ private fun NoteReminderDialogs(
  * the device zone; reading it in the local zone would pick the previous day west of UTC.
  */
 internal fun reminderTriggerTime(utcDateMillis: Long, hour: Int, minute: Int): Long {
-    val utc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcDateMillis }
-    return java.util.Calendar.getInstance().apply {
-        clear()
-        set(
-            utc.get(java.util.Calendar.YEAR),
-            utc.get(java.util.Calendar.MONTH),
-            utc.get(java.util.Calendar.DAY_OF_MONTH),
-            hour,
-            minute,
-            0
-        )
-    }.timeInMillis
+    val date = Instant.ofEpochMilli(utcDateMillis).atZone(ZoneOffset.UTC).toLocalDate()
+    return date.atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }
 
 private fun copyNote(context: Context, note: NoteItem) {
@@ -705,7 +715,7 @@ private fun launchReminderApp(context: Context, note: NoteItem, triggerTime: Lon
                 putExtra(Intent.EXTRA_TITLE, note.text)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
-            if (intent.resolveActivity(context.packageManager) != null) {
+            if (context.packageManager.resolveActivityCompat(intent, 0) != null) {
                 context.startActivity(intent)
                 launched = true
             } else {
@@ -730,7 +740,4 @@ private fun launchReminderApp(context: Context, note: NoteItem, triggerTime: Lon
         } catch (_: Exception) {}
     }
 }
-
-fun noteDeleteFromStartToEnd(edge: com.knownassurajit.app.launcher.voidlauncher.ui.theme.PanelEdge, rtl: Boolean): Boolean =
-    (edge == com.knownassurajit.app.launcher.voidlauncher.ui.theme.PanelEdge.Left) != rtl
 

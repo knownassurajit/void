@@ -24,7 +24,6 @@ import android.os.Build
 import android.util.Log
 import android.widget.ImageView
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -51,6 +50,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -76,7 +76,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -115,8 +114,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
@@ -128,6 +131,8 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetIds
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetBindHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetGrid
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetLayoutHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.getApplicationInfoCompat
+import com.knownassurajit.app.launcher.voidlauncher.helper.resolveActivityCompat
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.screenBackSwipe
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.LocalContentSwipeToBack
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAlpha
@@ -278,7 +283,7 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
     private fun appNameOf(packageName: String, appNames: MutableMap<String, String>): String =
         appNames.getOrPut(packageName) {
             val pm = ctx.packageManager
-            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString() }.getOrDefault(packageName)
+            runCatching { pm.getApplicationLabel(pm.getApplicationInfoCompat(packageName, 0)).toString() }.getOrDefault(packageName)
         }
 
     private fun queryWidgets(): List<WidgetInfo> {
@@ -350,7 +355,7 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
                     provider = widget.provider.provider,
                     profile = widget.provider.profile
                 )
-                val canRequest = bindIntent.resolveActivity(ctx.packageManager) != null
+                val canRequest = ctx.packageManager.resolveActivityCompat(bindIntent, 0) != null
                 if (!canRequest) {
                     appWidgetHost.deleteAppWidgetId(appWidgetId)
                     PinWidgetResult.Denied
@@ -548,13 +553,13 @@ fun WidgetsScreen(
         return
     }
 
-    val pinnedWidgets by viewModel.pinnedWidgets.collectAsState()
-    val allWidgets by viewModel.allWidgets.collectAsState()
-    val widgetIds by viewModel.widgetIds.collectAsState()
-    val widgetSpans by viewModel.widgetSpans.collectAsState()
-    val widgetPositions by viewModel.widgetPositions.collectAsState()
-    val isLoading by viewModel.isLoading.collectAsState()
-    val isLoadingProviders by viewModel.isLoadingProviders.collectAsState()
+    val pinnedWidgets by viewModel.pinnedWidgets.collectAsStateWithLifecycle()
+    val allWidgets by viewModel.allWidgets.collectAsStateWithLifecycle()
+    val widgetIds by viewModel.widgetIds.collectAsStateWithLifecycle()
+    val widgetSpans by viewModel.widgetSpans.collectAsStateWithLifecycle()
+    val widgetPositions by viewModel.widgetPositions.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val isLoadingProviders by viewModel.isLoadingProviders.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
     var widgetToRemove by remember { mutableStateOf<WidgetInfo?>(null) }
     var selectedWidgetKey by remember { mutableStateOf<String?>(null) }
@@ -721,9 +726,19 @@ fun WidgetsScreen(
     }
     // Leaving customize mode with the system Back puts the widget down instead of leaving the screen,
     // and an open header closes first, the way a sheet does.
-    BackHandler(enabled = selectedWidgetKey != null && drag == null) { selectedWidgetKey = null }
     val headerHidden by remember { derivedStateOf { headerState.isHidden } }
-    BackHandler(enabled = !headerHidden && headerEnabled) { scope.launch { headerState.hide(settleSpec) } }
+    val canDismissEditMode = selectedWidgetKey != null && drag == null
+    val canDismissHeader = !headerHidden && headerEnabled
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = canDismissEditMode || canDismissHeader,
+        onBackCompleted = {
+            when {
+                canDismissEditMode -> selectedWidgetKey = null
+                canDismissHeader -> scope.launch { headerState.hide(settleSpec) }
+            }
+        }
+    )
     // The picker's provider list is the heavy part of this screen. It loads in the background once the
     // panel has arrived, so it is ready by the time Add widget is tapped.
     LaunchedEffect(panelSettled, showPicker) {
@@ -1406,7 +1421,11 @@ private fun WidgetPickerPanel(
     onDragEnd: () -> Unit,
     onDragCancel: () -> Unit
 ) {
-    BackHandler(enabled = visible && !dragging, onBack = onDismiss)
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = visible && !dragging,
+        onBackCompleted = onDismiss
+    )
     var query by remember { mutableStateOf("") }
     val groupedWidgets = remember(allWidgets, query) {
         val needle = query.trim()
@@ -1444,7 +1463,7 @@ private fun WidgetPickerPanel(
                     .fillMaxHeight(0.88f)
                     .graphicsLayer { alpha = if (dragging) 0f else 1f }
             ) {
-                Column(modifier = Modifier.navigationBarsPadding()) {
+                Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
@@ -1483,7 +1502,10 @@ private fun WidgetPickerPanel(
                             contentPadding = PaddingValues(bottom = VoidDimens.sectionSpacing)
                         ) {
                             groupedWidgets.forEach { (appName, widgets) ->
-                                item(key = "group_$appName") {
+                                item(
+                                    key = "group_$appName",
+                                    contentType = "widget_app_group"
+                                ) {
                                     Column(modifier = Modifier.fillMaxWidth().padding(vertical = VoidDimens.rowSpacing)) {
                                         Text(
                                             text = appName,
@@ -1497,7 +1519,11 @@ private fun WidgetPickerPanel(
                                             horizontalArrangement = Arrangement.spacedBy(VoidDimens.sectionSpacing - VoidDimens.compactSpacing),
                                             contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding)
                                         ) {
-                                            items(items = widgets, key = { it.key }) { widget ->
+                                            items(
+                                                items = widgets,
+                                                key = { it.key },
+                                                contentType = { "widget_picker_card" }
+                                            ) { widget ->
                                                 WidgetPickerCard(
                                                     widget = widget,
                                                     pinned = widget.key in pinnedKeys,

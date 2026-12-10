@@ -5,19 +5,23 @@ import android.app.Notification
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -26,6 +30,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
@@ -161,7 +166,7 @@ class NotificationSummaryViewModel(application: Application) : AndroidViewModel(
 
             // Detect media metadata from extras — no binary processing
             val hasImage = extras.containsKey(Notification.EXTRA_PICTURE) ||
-                           extras.containsKey(Notification.EXTRA_LARGE_ICON)
+                           notification.getLargeIcon() != null
             val mediaTag = if (hasImage) " [Image attached]" else ""
 
             when {
@@ -195,7 +200,7 @@ fun NotificationSummaryScreen(
     }
 
     val hasAccess = rememberNotificationAccess()
-    val summaries by viewModel.summaries.collectAsState()
+    val summaries by viewModel.summaries.collectAsStateWithLifecycle()
     val totalCount = remember(summaries) { summaries.sumOf { it.notifications.size } }
 
     Column(
@@ -272,7 +277,11 @@ private fun SummaryList(
         contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.rowSpacing),
         verticalArrangement = Arrangement.spacedBy(VoidDimens.cardGap)
     ) {
-        items(items = summaries, key = { it.packageName }) { summary ->
+        items(
+            items = summaries,
+            key = { it.packageName },
+            contentType = { "summary_card" }
+        ) { summary ->
             DismissibleCard(
                 dismissLabel = dismissLabel,
                 onDismiss = { onDismiss(summary.packageName) },
@@ -284,6 +293,7 @@ private fun SummaryList(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SummaryCard(summary: AppNotificationSummary) {
     val relativeTime = remember(summary.latestTimestamp) { relativeTimeOf(summary.latestTimestamp) }
@@ -293,11 +303,17 @@ private fun SummaryCard(summary: AppNotificationSummary) {
         time = relativeTime
     ) {
         if (summary.isLoading) {
-            Text(
-                text = stringResource(R.string.summarizing),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LoadingIndicator(modifier = Modifier.size(VoidDimens.fontStateIconSize))
+                Text(
+                    text = stringResource(R.string.summarizing),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         } else {
             val bullets = remember(summary.summary) { SummaryBullets.parse(summary.summary) }
             when (bullets.size) {

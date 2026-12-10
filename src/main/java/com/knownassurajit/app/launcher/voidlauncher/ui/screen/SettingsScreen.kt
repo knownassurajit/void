@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import android.view.Gravity
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -17,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -79,20 +80,21 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -118,6 +120,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import com.knownassurajit.app.launcher.voidlauncher.BuildConfig
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
 import com.knownassurajit.app.launcher.voidlauncher.MainUiState
@@ -133,6 +139,8 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.FeatureAvailability
 import com.knownassurajit.app.launcher.voidlauncher.helper.FontRepository
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.PrivateSpaceHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.getApplicationInfoCompat
+import com.knownassurajit.app.launcher.voidlauncher.helper.queryIntentActivitiesCompat
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.FontPicker
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.HomePreviewContent
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.ScaledScreenPreview
@@ -282,12 +290,13 @@ fun SettingsScreen(onBack: () -> Unit) {
     val holdHome: (Boolean) -> Unit = { holding -> activePreviewTarget = if (holding) SettingsPreviewTarget.HOME else null }
     val holdDrawer: (Boolean) -> Unit = { holding -> activePreviewTarget = if (holding) SettingsPreviewTarget.DRAWER else null }
 
-    BackHandler(enabled = searchQuery.isNotBlank()) {
-        searchQuery = ""
-    }
-    BackHandler(enabled = (searchQuery.isBlank() && currentCategory != null)) {
-        currentCategory = null
-    }
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = searchQuery.isNotBlank() || currentCategory != null,
+        onBackCompleted = {
+            if (searchQuery.isNotBlank()) searchQuery = "" else currentCategory = null
+        }
+    )
 
     CompositionLocalProvider(LocalSettingsPrefs provides prefs) {
         Box(
@@ -1321,7 +1330,7 @@ private fun FontStyleSection(appFont: String, onOpenFontPicker: () -> Unit) {
     val context = LocalContext.current
     val resolution = rememberFontResolution(appFont)
     val repository = remember(context) { FontRepository.get(context) }
-    val states by repository.states.collectAsState()
+    val states by repository.states.collectAsStateWithLifecycle()
     val saved = FontCatalog.find(appFont)
     // A saved downloadable font that is not usable yet says why: still loading, failed, or no provider.
     val currentFontName = when (fontAvailability(resolution.reason, states.stateOf(appFont, FontCoverage.Full))) {
@@ -2263,7 +2272,7 @@ private fun SwipeActionSelector(
         } else {
             runCatching {
                 val pm = context.packageManager
-                pm.getApplicationLabel(pm.getApplicationInfo(side.appPackage, 0)).toString()
+                pm.getApplicationLabel(pm.getApplicationInfoCompat(side.appPackage, 0)).toString()
             }.getOrNull()
         }
     }
@@ -2313,7 +2322,7 @@ private fun SwipeActionSelector(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SettingsAppPickerSheet(
     onDismiss: () -> Unit,
@@ -2322,13 +2331,16 @@ private fun SettingsAppPickerSheet(
     val context = LocalContext.current
     var apps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var search by remember { mutableStateOf("") }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
 
     LaunchedEffect(Unit) {
         apps = withContext(Dispatchers.IO) {
             val pm = context.packageManager
             val intent = Intent(Intent.ACTION_MAIN, null).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
-            pm.queryIntentActivities(intent, 0)
+            pm.queryIntentActivitiesCompat(intent, 0)
                 .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
                 .distinctBy { it.second }
                 .sortedBy { it.first.lowercase(Locale.getDefault()) }
@@ -2340,34 +2352,40 @@ private fun SettingsAppPickerSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
-        Column(modifier = Modifier.padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.rowSpacing)) {
+        Column(
+            modifier = Modifier
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.rowSpacing)
+        ) {
             Text(
                 stringResource(R.string.select_app),
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 modifier = Modifier.padding(bottom = VoidDimens.rowSpacing)
             )
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = { Text(stringResource(R.string.search_apps)) },
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = VoidDimens.rowSpacing),
-                shape = MaterialTheme.shapes.extraLarge
+            VoidSearchField(
+                query = search,
+                onQueryChange = { search = it },
+                hint = stringResource(R.string.search_apps),
+                clearDescription = stringResource(R.string.font_search_clear),
+                modifier = Modifier.padding(bottom = VoidDimens.rowSpacing)
             )
             val filtered = if (search.isBlank()) apps else apps.filter { it.first.contains(search, ignoreCase = true) }
-            LazyColumn {
-                items(filtered.size) { i ->
-                    val app = filtered[i]
-                    Text(
-                        text = app.first,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onAppSelected(app.second) }
-                            .padding(vertical = VoidDimens.sectionSpacing - VoidDimens.compactSpacing)
-                    )
+            LazyColumn(contentPadding = PaddingValues(bottom = VoidDimens.sectionSpacing)) {
+                items(
+                    items = filtered,
+                    key = { it.second },
+                    contentType = { "settings_picker_app" }
+                ) { app ->
+                    ListItem(
+                        onClick = { onAppSelected(app.second) },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+                    ) {
+                        Text(
+                            text = app.first,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
                 }
             }
         }
