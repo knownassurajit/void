@@ -162,6 +162,8 @@ class NotificationService : NotificationListenerService() {
         refreshChannel = null
         serviceScope?.cancel()
         serviceScope = null
+        notificationsLiveData.postValue(emptyList())
+        _notificationsState.value = emptyList()
     }
 
     private fun registerPackageReceiver() {
@@ -262,17 +264,17 @@ class NotificationService : NotificationListenerService() {
 
     private fun resolveAppLabel(pkg: String): String {
         appLabelCache[pkg]?.let { return it }
-        val resolved =
-            try {
+        return try {
+            val resolved =
                 packageManager
                     .getApplicationLabel(
                         packageManager.getApplicationInfoCompat(pkg, 0),
                     ).toString()
-            } catch (_: Exception) {
-                pkg
-            }
-        appLabelCache[pkg] = resolved
-        return resolved
+            appLabelCache[pkg] = resolved
+            resolved
+        } catch (_: Exception) {
+            pkg
+        }
     }
 
     private fun resolveNotificationImportance(

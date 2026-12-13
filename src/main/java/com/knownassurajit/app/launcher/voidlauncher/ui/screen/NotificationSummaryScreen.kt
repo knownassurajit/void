@@ -3,6 +3,7 @@ package com.knownassurajit.app.launcher.voidlauncher.ui.screen
 import android.app.Application
 import android.app.Notification
 import android.service.notification.StatusBarNotification
+import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -56,6 +57,7 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -100,6 +102,7 @@ class NotificationSummaryViewModel internal constructor(
     )
 
     internal companion object {
+        private const val TAG = "NotificationSummaryVM"
         internal const val SUMMARY_DEBOUNCE_MS = 250L
     }
 
@@ -127,6 +130,7 @@ class NotificationSummaryViewModel internal constructor(
                 .collectLatest { groups ->
                     val currentGeneration: Long
                     val sortedGroups: List<NotificationGroup>
+                    val batchSnapshots: List<DismissedSnapshot>
                     val loadingBatch: ImmutableList<AppNotificationSummary>
                     dismissMutex.withLock {
                         generation += 1L
@@ -137,6 +141,13 @@ class NotificationSummaryViewModel internal constructor(
                             return@collectLatest
                         }
                         sortedGroups = visibleGroups.sortedByDescending { it.latestTimestamp }
+                        batchSnapshots =
+                            sortedGroups.map { group ->
+                                DismissedSnapshot(
+                                    latestTimestamp = group.latestTimestamp,
+                                    keys = groupKeyExtractor(group),
+                                )
+                            }
                         loadingBatch =
                             sortedGroups
                                 .map { group ->
@@ -158,11 +169,26 @@ class NotificationSummaryViewModel internal constructor(
                                     .zip(loadingBatch)
                                     .map { (group, summary) ->
                                         async {
-                                            val texts = groupTextExtractor(group)
-                                            val localSummary = summarizeAction(texts)
-                                            val fallbackSummary = texts.joinToString(". ")
+                                            val texts =
+                                                try {
+                                                    groupTextExtractor(group)
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (e: Exception) {
+                                                    Log.w(TAG, "summary_extract_failed reason=${e.javaClass.simpleName}")
+                                                    emptyList()
+                                                }
+                                            val resolvedSummary =
+                                                try {
+                                                    summarizeAction(texts) ?: texts.joinToString(". ")
+                                                } catch (e: CancellationException) {
+                                                    throw e
+                                                } catch (e: Exception) {
+                                                    Log.w(TAG, "summary_generation_failed reason=${e.javaClass.simpleName}")
+                                                    texts.joinToString(". ")
+                                                }
                                             summary.copy(
-                                                summary = localSummary ?: fallbackSummary,
+                                                summary = resolvedSummary,
                                                 isLoading = false,
                                             )
                                         }
@@ -173,13 +199,16 @@ class NotificationSummaryViewModel internal constructor(
                     dismissMutex.withLock {
                         if (currentGeneration != generation) return@collectLatest
                         val finalBatch =
-                            sortedGroups
-                                .zip(completedBatch)
-                                .filter { (group, summary) ->
-                                    if (!latestGroupSnapshots.containsKey(summary.packageName)) return@filter false
-                                    val snapshot = dismissedSnapshots[summary.packageName] ?: return@filter true
-                                    hasNewNotificationActivity(summary.latestTimestamp, groupKeyExtractor(group), snapshot)
-                                }.map { (_, summary) -> summary }
+                            completedBatch
+                                .zip(batchSnapshots)
+                                .filter { (summary, batchSnapshot) ->
+                                    val latest = latestGroupSnapshots[summary.packageName] ?: return@filter false
+                                    if (latest.latestTimestamp != batchSnapshot.latestTimestamp || latest.keys != batchSnapshot.keys) {
+                                        return@filter false
+                                    }
+                                    val dismissed = dismissedSnapshots[summary.packageName] ?: return@filter true
+                                    hasNewNotificationActivity(summary.latestTimestamp, batchSnapshot.keys, dismissed)
+                                }.map { (summary, _) -> summary }
                                 .toImmutableList()
                         _summaries.value = finalBatch
                     }

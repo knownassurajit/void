@@ -298,29 +298,33 @@ internal class NoteStore(
         }
         val list = mutableListOf<NoteItem>()
         for (i in arr.indices) {
-            val obj = arr[i] as? JsonObject
-            val id = obj?.get("id")?.jsonPrimitive?.longOrNull ?: 0L
-            val text =
-                obj
-                    ?.get("text")
-                    ?.jsonPrimitive
-                    ?.contentOrNull
-                    .orEmpty()
-            if (obj == null || id == 0L || text.isBlank()) {
+            try {
+                val obj = arr[i] as? JsonObject
+                val id = obj?.get("id")?.jsonPrimitive?.longOrNull ?: 0L
+                val text =
+                    obj
+                        ?.get("text")
+                        ?.jsonPrimitive
+                        ?.contentOrNull
+                        .orEmpty()
+                if (obj == null || id == 0L || text.isBlank()) {
+                    logWarn("notes_parse_skipped index=$i")
+                    continue
+                }
+                list.add(
+                    NoteItem(
+                        id = id,
+                        text = text,
+                        isCompleted = obj["isCompleted"]?.jsonPrimitive?.booleanOrNull ?: false,
+                        isStarred = obj["isStarred"]?.jsonPrimitive?.booleanOrNull ?: false,
+                        priority = obj["priority"]?.jsonPrimitive?.intOrNull ?: 0,
+                        createdAt = obj["createdAt"]?.jsonPrimitive?.longOrNull ?: id,
+                        reminderTime = obj["reminderTime"]?.jsonPrimitive?.longOrNull,
+                    ),
+                )
+            } catch (_: Exception) {
                 logWarn("notes_parse_skipped index=$i")
-                continue
             }
-            list.add(
-                NoteItem(
-                    id = id,
-                    text = text,
-                    isCompleted = obj["isCompleted"]?.jsonPrimitive?.booleanOrNull ?: false,
-                    isStarred = obj["isStarred"]?.jsonPrimitive?.booleanOrNull ?: false,
-                    priority = obj["priority"]?.jsonPrimitive?.intOrNull ?: 0,
-                    createdAt = obj["createdAt"]?.jsonPrimitive?.longOrNull ?: id,
-                    reminderTime = obj["reminderTime"]?.jsonPrimitive?.longOrNull,
-                ),
-            )
         }
         return list
     }

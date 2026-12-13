@@ -1,5 +1,6 @@
 package com.knownassurajit.app.launcher.voidlauncher.ui.screen
 
+import com.knownassurajit.app.launcher.voidlauncher.HomeApp
 import com.knownassurajit.app.launcher.voidlauncher.MainUiState
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs.SwipeAction
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.SwipeFeatureFlags
@@ -156,5 +157,13 @@ class HomeSwipeDispatchTest {
                 screenTime = "Screen time: 2h",
             )
         assertFalse(isClockSectionEnabled(state))
+    }
+
+    @Test
+    fun homeAppIdentityKey_distinguishesProfilesAndShortcuts() {
+        val personalApp = HomeApp(1, "Chat", "com.example.chat", null, "UserHandle{0}", isShortcut = false)
+        val workApp = HomeApp(2, "Chat", "com.example.chat", null, "UserHandle{10}", isShortcut = false)
+        val shortcut = HomeApp(3, "Pinned", "com.example.chat", null, "UserHandle{0}", isShortcut = true, shortcutId = "s1")
+        assertEquals(3, setOf(personalApp, workApp, shortcut).map { homeAppIdentityKey(it) }.size)
     }
 }

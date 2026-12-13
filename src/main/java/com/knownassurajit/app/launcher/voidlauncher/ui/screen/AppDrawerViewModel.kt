@@ -187,7 +187,7 @@ internal fun <T> filterAndGroupSorted(
     val grouped = LinkedHashMap<String, MutableList<T>>()
     for (item in items) {
         if (needle.isNotEmpty() && !lowercaseOf(item).contains(needle)) continue
-        val letter = labelOf(item).firstOrNull()?.uppercase(locale) ?: "#"
+        val letter = firstBucketLetter(labelOf(item), locale)
         grouped.getOrPut(letter) { mutableListOf() }.add(item)
     }
     if (grouped.isEmpty()) return persistentMapOf()
@@ -196,6 +196,15 @@ internal fun <T> filterAndGroupSorted(
         result[letter] = bucket.toImmutableList()
     }
     return result.toImmutableMap()
+}
+
+internal fun firstBucketLetter(
+    label: String,
+    locale: Locale = Locale.getDefault(),
+): String {
+    if (label.isEmpty()) return "#"
+    val firstCp = label.codePointAt(0)
+    return String(Character.toChars(firstCp)).uppercase(locale)
 }
 
 internal fun filterPrivateApps(
@@ -225,13 +234,19 @@ internal fun disambiguateKeys(
     prefix: String,
 ): ImmutableList<String> {
     if (rawIds.isEmpty()) return persistentListOf()
-    val seen = HashMap<String, Int>(rawIds.size)
+    val used = HashSet<String>(rawIds.size)
     return buildList(rawIds.size) {
         for (rawId in rawIds) {
             val base = "${prefix}_$rawId"
-            val count = seen.getOrDefault(base, 0)
-            seen[base] = count + 1
-            add(if (count == 0) base else "$base#$count")
+            var candidate = base
+            if (!used.add(candidate)) {
+                var suffix = 1
+                while (!used.add("$base#$suffix")) {
+                    suffix++
+                }
+                candidate = "$base#$suffix"
+            }
+            add(candidate)
         }
     }.toImmutableList()
 }

@@ -170,18 +170,15 @@ internal fun isClockSectionEnabled(state: MainUiState): Boolean = state.showCloc
 internal fun uniqueAppKeys(
     apps: List<AppModel>,
     prefix: String,
-): ImmutableList<String> {
-    if (apps.isEmpty()) return persistentListOf()
-    val counts = HashMap<String, Int>(apps.size)
-    return buildList(apps.size) {
-        for (app in apps) {
-            val base = "${prefix}_${app.id}"
-            val seen = counts.getOrDefault(base, 0)
-            counts[base] = seen + 1
-            add(if (seen == 0) base else "$base#$seen")
-        }
-    }.toImmutableList()
-}
+): ImmutableList<String> = disambiguateKeys(apps.map { it.id }, prefix)
+
+internal fun homeAppIdentityKey(app: HomeApp): String = "${app.packageName}|${app.userString}|${app.isShortcut}|${app.shortcutId}"
+
+internal fun appModelIdentityKey(app: AppModel): String =
+    when (app) {
+        is AppModel.App -> "${app.appPackage}|${app.user}|false|"
+        is AppModel.PinnedShortcut -> "${app.appPackage}|${app.user}|true|${app.shortcutId}"
+    }
 
 private fun openScreenTimeDestination(context: Context) {
     val packageManager = context.packageManager
@@ -1058,9 +1055,9 @@ private fun HomeAppPickerSheet(
         selectedApps.addAll(currentApps)
     }
 
-    val selectedPackageSet by remember {
+    val selectedAppKeys by remember {
         derivedStateOf {
-            selectedApps.mapTo(HashSet(selectedApps.size)) { it.packageName }.toImmutableSet()
+            selectedApps.mapTo(HashSet(selectedApps.size)) { homeAppIdentityKey(it) }.toImmutableSet()
         }
     }
     val filtered by remember {
@@ -1120,17 +1117,15 @@ private fun HomeAppPickerSheet(
     ) {
         HomeAppPickerSheetContent(
             selectedApps = selectedApps.toImmutableList(),
-            selectedPackageSet = selectedPackageSet,
+            selectedAppKeys = selectedAppKeys,
             filteredApps = filtered,
             maxApps = maxApps,
             isLoading = isLoading && allApps.isEmpty(),
             search = search,
             onSearchChange = { search = it },
             onRemoveApp = { app ->
-                val remaining =
-                    selectedApps.filterNot {
-                        it.packageName == app.packageName && it.userString == app.userString
-                    }
+                val targetKey = homeAppIdentityKey(app)
+                val remaining = selectedApps.filterNot { homeAppIdentityKey(it) == targetKey }
                 persistDense(remaining)
             },
             onAddApp = { appModel ->
@@ -1155,7 +1150,7 @@ private fun HomeAppPickerSheet(
 @Composable
 internal fun HomeAppPickerSheetContent(
     selectedApps: ImmutableList<HomeApp>,
-    selectedPackageSet: ImmutableSet<String>,
+    selectedAppKeys: ImmutableSet<String>,
     filteredApps: ImmutableList<AppModel>,
     maxApps: Int,
     isLoading: Boolean,
@@ -1257,7 +1252,7 @@ internal fun HomeAppPickerSheetContent(
                     key = { index, _ -> itemKeys[index] },
                     contentType = { _, _ -> "home_picker_app" },
                 ) { index, app ->
-                    val isOnHome = app.appPackage in selectedPackageSet
+                    val isOnHome = appModelIdentityKey(app) in selectedAppKeys
                     val appModel = app as? AppModel.App
                     val canAdd = !isOnHome && selectedApps.size < maxApps && appModel != null
                     SegmentedListItem(
@@ -1445,13 +1440,14 @@ private fun HomeAppPickerSheetContentPreview() {
             AppModel.App("Phone", null, "com.android.dialer", null, user = user),
         )
     VoidAppTheme(dynamicColor = false) {
+        val previewSelected =
+            persistentListOf(
+                HomeApp(1, "Phone", "com.android.dialer", null, user.toString()),
+                HomeApp(2, "Messages", "com.android.messaging", null, user.toString()),
+            )
         HomeAppPickerSheetContent(
-            selectedApps =
-                persistentListOf(
-                    HomeApp(1, "Phone", "com.android.dialer", null, "0"),
-                    HomeApp(2, "Messages", "com.android.messaging", null, "0"),
-                ),
-            selectedPackageSet = persistentListOf("com.android.dialer", "com.android.messaging").toImmutableSet(),
+            selectedApps = previewSelected,
+            selectedAppKeys = previewSelected.map { homeAppIdentityKey(it) }.toImmutableSet(),
             filteredApps = sampleApps,
             maxApps = 6,
             isLoading = false,

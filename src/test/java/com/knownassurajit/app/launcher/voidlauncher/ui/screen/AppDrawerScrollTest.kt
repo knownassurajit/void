@@ -115,4 +115,42 @@ class AppDrawerScrollTest {
             keys,
         )
     }
+
+    @Test
+    fun disambiguateKeys_neverCollidesWithRawIdsContainingHashSuffix() {
+        val keys =
+            disambiguateKeys(
+                rawIds = listOf("pkg_0_sc", "pkg_0_sc", "pkg_0_sc#1", "pkg_0_sc#1"),
+                prefix = "drawer_S",
+            )
+        assertEquals(keys.size, keys.toSet().size)
+        assertEquals(
+            listOf(
+                "drawer_S_pkg_0_sc",
+                "drawer_S_pkg_0_sc#1",
+                "drawer_S_pkg_0_sc#1#1",
+                "drawer_S_pkg_0_sc#1#2",
+            ),
+            keys,
+        )
+    }
+
+    @Test
+    fun filterAndGroupSorted_usesFullUnicodeCodePointForAstralPrefixes() {
+        val entries =
+            listOf(
+                "🚀Rocket" to "🚀rocket",
+                "🔥Fire" to "🔥fire",
+                "Alpha" to "alpha",
+            )
+        val grouped =
+            filterAndGroupSorted(
+                items = entries,
+                labelOf = { it.first },
+                lowercaseOf = { it.second },
+                query = "",
+                locale = Locale.US,
+            )
+        assertEquals(listOf("🚀", "🔥", "A"), grouped.keys.toList())
+    }
 }

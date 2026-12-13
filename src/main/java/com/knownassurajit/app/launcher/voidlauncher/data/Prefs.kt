@@ -1100,7 +1100,7 @@ class Prefs private constructor(
         loc1: Int,
         loc2: Int,
     ) {
-        if (loc1 == loc2) return
+        if (loc1 !in 1..15 || loc2 !in 1..15 || loc1 == loc2) return
 
         val appName1 = getAppName(loc1)
         val appPackage1 = getAppPackage(loc1)
