@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
@@ -16,10 +16,12 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,12 +36,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.tooling.preview.Preview
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetGrid
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidPanelTitle
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 
 // ── Edit bar ──
@@ -65,16 +68,17 @@ internal fun WidgetEditBar(
     onSettings: () -> Unit,
     onRemove: () -> Unit,
     onDone: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = VoidDimens.floatingBarTonalElevation,
         shadowElevation = VoidDimens.floatingBarElevation,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = VoidDimens.sectionSpacing)
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = VoidDimens.sectionSpacing),
     ) {
         Column(modifier = Modifier.padding(VoidDimens.sectionSpacing)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -84,24 +88,31 @@ internal fun WidgetEditBar(
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { heading() }
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .semantics { heading() },
                 )
-                Button(onClick = onDone) { Text(stringResource(R.string.done)) }
+                Button(
+                    onClick = onDone,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(R.string.done))
+                }
             }
             Text(
                 text = stringResource(R.string.widget_edit_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = VoidDimens.compactSpacing)
+                modifier = Modifier.padding(top = VoidDimens.compactSpacing),
             )
             if (resizesHorizontally || resizesVertically) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = VoidDimens.rowSpacing),
-                    horizontalArrangement = Arrangement.spacedBy(VoidDimens.sectionSpacing)
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = VoidDimens.rowSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(VoidDimens.sectionSpacing),
                 ) {
                     if (resizesHorizontally) {
                         SizeStepper(
@@ -110,7 +121,7 @@ internal fun WidgetEditBar(
                             decreaseLabel = stringResource(R.string.widget_action_narrower),
                             increaseLabel = stringResource(R.string.widget_action_wider),
                             onDecrease = steps.narrower?.let { { onResize(it) } },
-                            onIncrease = steps.wider?.let { { onResize(it) } }
+                            onIncrease = steps.wider?.let { { onResize(it) } },
                         )
                     }
                     if (resizesVertically) {
@@ -120,7 +131,7 @@ internal fun WidgetEditBar(
                             decreaseLabel = stringResource(R.string.widget_action_shorter),
                             increaseLabel = stringResource(R.string.widget_action_taller),
                             onDecrease = steps.shorter?.let { { onResize(it) } },
-                            onIncrease = steps.taller?.let { { onResize(it) } }
+                            onIncrease = steps.taller?.let { { onResize(it) } },
                         )
                     }
                 }
@@ -129,21 +140,26 @@ internal fun WidgetEditBar(
                     text = stringResource(R.string.widget_fixed_size),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = VoidDimens.rowSpacing)
+                    modifier = Modifier.padding(top = VoidDimens.rowSpacing),
                 )
             }
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = VoidDimens.rowSpacing),
-                horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = VoidDimens.rowSpacing),
+                horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
             ) {
                 if (hasSettings) {
-                    FilledTonalButton(onClick = onSettings, modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(
+                        onClick = onSettings,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f),
+                    ) {
                         Icon(
                             Icons.Outlined.Settings,
                             contentDescription = null,
-                            modifier = Modifier.size(ButtonDefaults.IconSize)
+                            modifier = Modifier.size(ButtonDefaults.IconSize),
                         )
                         Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                         Text(stringResource(R.string.widget_edit_settings), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -151,16 +167,18 @@ internal fun WidgetEditBar(
                 }
                 FilledTonalButton(
                     onClick = onRemove,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    ),
-                    modifier = Modifier.weight(1f)
+                    shapes = ButtonDefaults.shapes(),
+                    colors =
+                        ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                    modifier = Modifier.weight(1f),
                 ) {
                     Icon(
                         Icons.Outlined.Delete,
                         contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                        modifier = Modifier.size(ButtonDefaults.IconSize),
                     )
                     Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.remove), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -175,6 +193,7 @@ internal fun WidgetEditBar(
  * whose step is not possible ([onDecrease] or [onIncrease] `null`) is disabled. A screen reader
  * hears the name with the number ("Width, 2 cells") and the buttons by what they do.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun RowScope.SizeStepper(
     label: String,
@@ -182,7 +201,7 @@ private fun RowScope.SizeStepper(
     decreaseLabel: String,
     increaseLabel: String,
     onDecrease: (() -> Unit)?,
-    onIncrease: (() -> Unit)?
+    onIncrease: (() -> Unit)?,
 ) {
     val spoken = pluralStringResource(R.plurals.widget_size_cells, value, label, value)
     Column(modifier = Modifier.weight(1f)) {
@@ -190,10 +209,17 @@ private fun RowScope.SizeStepper(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.clearAndSetSemantics {}
+            modifier = Modifier.clearAndSetSemantics {},
         )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconButton(onClick = { onDecrease?.invoke() }, enabled = onDecrease != null) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        ) {
+            FilledTonalIconButton(
+                onClick = { onDecrease?.invoke() },
+                shapes = IconButtonDefaults.shapes(),
+                enabled = onDecrease != null,
+            ) {
                 Icon(Icons.Outlined.Remove, contentDescription = decreaseLabel)
             }
             Text(
@@ -201,11 +227,16 @@ private fun RowScope.SizeStepper(
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { contentDescription = spoken }
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = spoken },
             )
-            FilledTonalIconButton(onClick = { onIncrease?.invoke() }, enabled = onIncrease != null) {
+            FilledTonalIconButton(
+                onClick = { onIncrease?.invoke() },
+                shapes = IconButtonDefaults.shapes(),
+                enabled = onIncrease != null,
+            ) {
                 Icon(Icons.Outlined.Add, contentDescription = increaseLabel)
             }
         }
@@ -222,29 +253,36 @@ private fun RowScope.SizeStepper(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun WidgetsHeader(onAddWidget: () -> Unit, modifier: Modifier = Modifier) {
+internal fun WidgetsHeader(
+    onAddWidget: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
-        shape = MaterialTheme.shapes.extraLargeIncreased.copy(topStart = CornerSize(0.dp), topEnd = CornerSize(0.dp)),
+        shape = MaterialTheme.shapes.extraLargeIncreased.copy(topStart = ZeroCornerSize, topEnd = ZeroCornerSize),
         color = MaterialTheme.colorScheme.surfaceContainer,
         shadowElevation = VoidDimens.overlayHeaderElevation,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier
-                .padding(top = LocalFixedStatusBarHeight.current)
-                .padding(
-                    start = VoidDimens.screenPadding,
-                    end = VoidDimens.sectionSpacing,
-                    top = VoidDimens.rowSpacing,
-                    bottom = VoidDimens.sectionSpacing
-                )
+            modifier =
+                Modifier
+                    .padding(top = LocalFixedStatusBarHeight.current)
+                    .padding(
+                        start = VoidDimens.screenPadding,
+                        end = VoidDimens.sectionSpacing,
+                        top = VoidDimens.rowSpacing,
+                        bottom = VoidDimens.sectionSpacing,
+                    ),
         ) {
             VoidPanelTitle(text = stringResource(R.string.widgets)) {
-                FilledTonalButton(onClick = onAddWidget) {
+                FilledTonalButton(
+                    onClick = onAddWidget,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Icon(
                         Icons.Outlined.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize)
+                        modifier = Modifier.size(ButtonDefaults.IconSize),
                     )
                     Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                     Text(stringResource(R.string.add_widget))
@@ -254,8 +292,46 @@ internal fun WidgetsHeader(onAddWidget: () -> Unit, modifier: Modifier = Modifie
                 text = stringResource(R.string.widget_header_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = VoidDimens.compactSpacing)
+                modifier = Modifier.padding(top = VoidDimens.compactSpacing),
             )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun WidgetEditBarPreview() {
+    VoidAppTheme(dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            WidgetEditBar(
+                title = "Customize Clock",
+                span = WidgetLayoutHelper.WidgetSpan(columns = 2, rows = 2),
+                resizesHorizontally = true,
+                resizesVertically = true,
+                steps =
+                    WidgetGrid.ResizeSteps(
+                        wider = WidgetLayoutHelper.WidgetSpan(3, 2),
+                        narrower = WidgetLayoutHelper.WidgetSpan(1, 2),
+                        taller = WidgetLayoutHelper.WidgetSpan(2, 3),
+                        shorter = WidgetLayoutHelper.WidgetSpan(2, 1),
+                    ),
+                hasSettings = true,
+                onResize = {},
+                onSettings = {},
+                onRemove = {},
+                onDone = {},
+                modifier = Modifier.padding(vertical = VoidDimens.sectionSpacing),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun WidgetsHeaderPreview() {
+    VoidAppTheme(dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            WidgetsHeader(onAddWidget = {})
         }
     }
 }

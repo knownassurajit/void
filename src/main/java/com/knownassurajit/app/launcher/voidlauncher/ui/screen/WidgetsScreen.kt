@@ -1,44 +1,38 @@
 package com.knownassurajit.app.launcher.voidlauncher.ui.screen
 
 import android.app.Application
-import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSearchField
-import androidx.core.view.drawToBitmap
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.foundation.Image
-import androidx.compose.animation.core.animateIntOffsetAsState
-import android.view.View
-import android.view.ViewGroup
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.Log
-import android.widget.ImageView
+import android.view.View
+import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,40 +55,60 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.State
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -105,14 +119,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
+import androidx.core.graphics.drawable.toBitmap
+import androidx.core.view.drawToBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -126,77 +147,86 @@ import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
 import com.knownassurajit.app.launcher.voidlauncher.data.WidgetInfo
 import com.knownassurajit.app.launcher.voidlauncher.helper.FeatureAvailability
 import com.knownassurajit.app.launcher.voidlauncher.helper.PinnedWidgetQuery
-import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetHostHolder
-import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetIds
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetBindHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetGrid
+import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetHostHolder
+import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetIds
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.getApplicationInfoCompat
 import com.knownassurajit.app.launcher.voidlauncher.helper.resolveActivityCompat
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.RevealHeaderConnection
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.RevealHeaderState
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.RevealPullZone
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSearchField
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.revealHeader
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.revealHeaderDrag
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.screenBackSwipe
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.LocalContentSwipeToBack
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.LocalPanelSettled
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAlpha
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
-import kotlin.math.roundToInt
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.stoppingAtOnePixel
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableSet
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.persistentSetOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableSet
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.customActions
-import com.knownassurajit.app.launcher.voidlauncher.ui.components.PULL_ZONE_HEIGHT
-import com.knownassurajit.app.launcher.voidlauncher.ui.components.RevealPullZone
-import com.knownassurajit.app.launcher.voidlauncher.ui.components.revealHeaderDrag
-import com.knownassurajit.app.launcher.voidlauncher.ui.components.RevealHeaderConnection
-import com.knownassurajit.app.launcher.voidlauncher.ui.components.RevealHeaderState
-import com.knownassurajit.app.launcher.voidlauncher.ui.components.revealHeader
-import com.knownassurajit.app.launcher.voidlauncher.ui.theme.LocalPanelSettled
-import com.knownassurajit.app.launcher.voidlauncher.ui.theme.stoppingAtOnePixel
-import kotlinx.coroutines.flow.first
+import kotlin.math.roundToInt
 
 private const val PREVIEW_CACHE_SIZE = 64
 private const val TAG = "WidgetsViewModel"
 
-
 data class PendingWidgetBinding(
     val widget: WidgetInfo,
     val appWidgetId: Int,
-    val configureIntent: Intent
+    val configureIntent: Intent,
 )
 
 sealed interface PinWidgetResult {
     data object Added : PinWidgetResult
-    data class NeedsBind(val widget: WidgetInfo, val appWidgetId: Int, val bindIntent: Intent) : PinWidgetResult
-    data class NeedsConfiguration(val binding: PendingWidgetBinding) : PinWidgetResult
+
+    data class NeedsBind(
+        val widget: WidgetInfo,
+        val appWidgetId: Int,
+        val bindIntent: Intent,
+    ) : PinWidgetResult
+
+    data class NeedsConfiguration(
+        val binding: PendingWidgetBinding,
+    ) : PinWidgetResult
+
     data object Denied : PinWidgetResult
 }
 
 private sealed interface WidgetGrant {
-    data class Bind(val widget: WidgetInfo, val appWidgetId: Int) : WidgetGrant
-    data class Configure(val binding: PendingWidgetBinding) : WidgetGrant
+    data class Bind(
+        val widget: WidgetInfo,
+        val appWidgetId: Int,
+    ) : WidgetGrant
+
+    data class Configure(
+        val binding: PendingWidgetBinding,
+    ) : WidgetGrant
 }
 
-// ── ViewModel (Integrated Only Stub/Mock if needed, but here we keep it) ──
+// ── ViewModel ──
 
-class WidgetsViewModel(application: Application) : AndroidViewModel(application) {
+class WidgetsViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
     private val ctx = application.applicationContext
     private val prefs = Prefs.get(ctx)
 
@@ -245,65 +275,116 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
 
     // Asking the system for the provider of each widget that is bound takes a few milliseconds; listing
     // every provider on the device and loading its label is left to the picker.
-    private fun loadPinnedWidgets() = viewModelScope.launch {
-        val pinned = withContext(Dispatchers.IO) { PinnedWidgetQuery.query(ctx, prefs) }
-        pinned.forEach { known[it.widget.key] = it.widget }
-        refreshPinnedAndIds()
-        _isLoading.value = false
-    }
+    private fun loadPinnedWidgets() =
+        viewModelScope.launch {
+            val pinned = withContext(Dispatchers.IO) { PinnedWidgetQuery.query(ctx, prefs) }
+            pinned.forEach { known[it.widget.key] = it.widget }
+            refreshPinnedAndIds()
+            _isLoading.value = false
+        }
 
-    /** Lists every provider for the picker. It is heavy (each label is loaded), so it runs once, off the main thread; later calls do nothing. */
+    /**
+     * Lists every provider for the picker. It is heavy (each label is loaded), so it runs once, off
+     * the main thread; later calls do nothing.
+     */
     fun loadProviders() {
         if (providersJob != null) return
-        providersJob = viewModelScope.launch {
-            _isLoadingProviders.value = true
-            val all = withContext(Dispatchers.IO) { queryWidgets() }
-            // A pinned widget keeps the provider it was bound with.
-            all.forEach { known.putIfAbsent(it.key, it) }
-            _allWidgets.value = all
-            _isLoadingProviders.value = false
-        }
+        providersJob =
+            viewModelScope.launch {
+                _isLoadingProviders.value = true
+                val all = withContext(Dispatchers.IO) { queryWidgets() }
+                // A pinned widget keeps the provider it was bound with.
+                all.forEach { known.putIfAbsent(it.key, it) }
+                _allWidgets.value = all
+                _isLoadingProviders.value = false
+            }
     }
 
-    private val previews = android.util.LruCache<String, Drawable>(PREVIEW_CACHE_SIZE)
+    private val previewBitmaps = android.util.LruCache<String, ImageBitmap>(PREVIEW_CACHE_SIZE)
 
-    /** The preview the picker shows for [widget]: decoded off the main thread once, then cached. */
-    suspend fun previewFor(widget: WidgetInfo): Drawable? {
-        previews.get(widget.key)?.let { return it }
-        val loaded = withContext(Dispatchers.IO) {
-            runCatching { widget.provider.loadPreviewImage(ctx, ctx.resources.displayMetrics.densityDpi) }.getOrNull()
-                ?: runCatching { ctx.packageManager.getApplicationIcon(widget.provider.provider.packageName) }.getOrNull()
-        }
-        loaded?.let { previews.put(widget.key, it) }
-        return loaded
+    /** The preview bitmap the picker shows for [widget]: decoded off the main thread once with bounded pixel dimensions, then cached. */
+    suspend fun previewBitmapFor(widget: WidgetInfo): ImageBitmap? {
+        previewBitmaps.get(widget.key)?.let { return it }
+        val drawable =
+            withContext(Dispatchers.IO) {
+                runCatching { widget.provider.loadPreviewImage(ctx, ctx.resources.displayMetrics.densityDpi) }.getOrNull()
+                    ?: runCatching { ctx.packageManager.getApplicationIcon(widget.provider.provider.packageName) }.getOrNull()
+            } ?: return null
+        val bitmap =
+            withContext(Dispatchers.Default) {
+                decodeBoundedPreviewBitmap(drawable, widget, ctx.resources.displayMetrics.density)
+            } ?: return null
+        previewBitmaps.put(widget.key, bitmap)
+        return bitmap
     }
 
-    fun cachedPreview(widget: WidgetInfo): Drawable? = previews.get(widget.key)
+    fun cachedPreviewBitmap(widget: WidgetInfo): ImageBitmap? = previewBitmaps.get(widget.key)
 
-    private fun appNameOf(packageName: String, appNames: MutableMap<String, String>): String =
+    private fun decodeBoundedPreviewBitmap(
+        drawable: Drawable,
+        widget: WidgetInfo,
+        density: Float,
+    ): ImageBitmap? {
+        val previewHeightDp = VoidDimens.widgetPreviewCardHeight.value.toInt()
+        val previewWidthDp =
+            WidgetLayoutHelper.previewCardWidthDp(
+                minWidthDp = widget.provider.minWidth,
+                minHeightDp = widget.provider.minHeight,
+                previewHeightDp = previewHeightDp,
+            )
+        val safeDensity = density.coerceAtLeast(1f)
+        val maxWidthPx = (previewWidthDp * safeDensity).roundToInt().coerceAtLeast(1)
+        val maxHeightPx = (previewHeightDp * safeDensity).roundToInt().coerceAtLeast(1)
+        val intrinsicW = drawable.intrinsicWidth
+        val intrinsicH = drawable.intrinsicHeight
+        val (targetW, targetH) =
+            if (intrinsicW <= 0 || intrinsicH <= 0) {
+                maxWidthPx to maxHeightPx
+            } else {
+                val scale = minOf(maxWidthPx.toFloat() / intrinsicW, maxHeightPx.toFloat() / intrinsicH, 1f)
+                val w = (intrinsicW * scale).roundToInt().coerceAtLeast(1)
+                val h = (intrinsicH * scale).roundToInt().coerceAtLeast(1)
+                w to h
+            }
+        return runCatching {
+            drawable.toBitmap(width = targetW, height = targetH, config = Bitmap.Config.ARGB_8888).asImageBitmap()
+        }.getOrNull()
+    }
+
+    private fun appNameOf(
+        packageName: String,
+        appNames: MutableMap<String, String>,
+    ): String =
         appNames.getOrPut(packageName) {
             val pm = ctx.packageManager
             runCatching { pm.getApplicationLabel(pm.getApplicationInfoCompat(packageName, 0)).toString() }.getOrDefault(packageName)
         }
 
-    private fun queryWidgets(): List<WidgetInfo> {
-        return try {
+    private fun queryWidgets(): List<WidgetInfo> =
+        try {
             val manager = AppWidgetManager.getInstance(ctx)
             val pm = ctx.packageManager
             val appNames = HashMap<String, String>()
             val started = android.os.SystemClock.elapsedRealtime()
-            val all = manager.installedProviders.mapNotNull { info ->
-                try {
-                    WidgetInfo(provider = info, label = info.loadLabel(pm), appName = appNameOf(info.provider.packageName, appNames))
-                } catch (_: Exception) { null }
-            }.sortedBy { it.appName }
+            val all =
+                manager.installedProviders
+                    .mapNotNull { info ->
+                        try {
+                            WidgetInfo(
+                                provider = info,
+                                label = info.loadLabel(pm),
+                                appName = appNameOf(info.provider.packageName, appNames),
+                            )
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }.sortedBy { it.appName }
             Log.d(TAG, "widget_providers_loaded count=${all.size} ms=${android.os.SystemClock.elapsedRealtime() - started}")
             all
         } catch (e: Exception) {
             Log.w(TAG, "widget_providers_failed reason=${e.javaClass.simpleName}")
             emptyList()
         }
-    }
 
     private fun refreshPinnedAndIds() {
         var pinned = prefs.pinnedWidgets
@@ -317,12 +398,14 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
         }
 
         val orderedKeys = prefs.widgetOrder
-        _pinnedWidgets.value = known.values.filter { widget ->
-            idMap.containsKey(widget.key) && pinned.contains(widget.key)
-        }.sortedBy { widget ->
-            val index = orderedKeys.indexOf(widget.key)
-            if (index < 0) Int.MAX_VALUE else index
-        }
+        _pinnedWidgets.value =
+            known.values
+                .filter { widget ->
+                    idMap.containsKey(widget.key) && pinned.contains(widget.key)
+                }.sortedBy { widget ->
+                    val index = orderedKeys.indexOf(widget.key)
+                    if (index < 0) Int.MAX_VALUE else index
+                }
         _widgetIds.value = idMap
         WidgetHostHolder.lastPinned = _pinnedWidgets.value
         refreshSpans()
@@ -332,12 +415,18 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
         val stored = prefs.widgetSpans.mapNotNull(WidgetLayoutHelper::parseSpan).toMap()
         val pinnedKeys = pinned.map { it.key }.toSet()
         _widgetSpans.value = stored.filterKeys { it in pinnedKeys }
-        _widgetPositions.value = prefs.widgetPositions.mapNotNull(WidgetGrid::parseCell).toMap()
-            .filterKeys { it in pinnedKeys }
+        _widgetPositions.value =
+            prefs.widgetPositions
+                .mapNotNull(WidgetGrid::parseCell)
+                .toMap()
+                .filterKeys { it in pinnedKeys }
     }
 
     /** Starts adding [widget]; [cell] is where it was dropped on the grid, `null` for the first free cell. */
-    fun beginPinWidget(widget: WidgetInfo, cell: WidgetGrid.Cell? = null): PinWidgetResult {
+    fun beginPinWidget(
+        widget: WidgetInfo,
+        cell: WidgetGrid.Cell? = null,
+    ): PinWidgetResult {
         val key = widget.provider.provider.flattenToString()
         if (prefs.pinnedWidgets.contains(key)) return PinWidgetResult.Added
         if (cell != null) pendingCells[key] = cell else pendingCells.remove(key)
@@ -350,11 +439,12 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
             if (bound) {
                 afterBound(widget, appWidgetId)
             } else {
-                val bindIntent = WidgetBindHelper.createBindIntent(
-                    appWidgetId = appWidgetId,
-                    provider = widget.provider.provider,
-                    profile = widget.provider.profile
-                )
+                val bindIntent =
+                    WidgetBindHelper.createBindIntent(
+                        appWidgetId = appWidgetId,
+                        provider = widget.provider.provider,
+                        profile = widget.provider.profile,
+                    )
                 val canRequest = ctx.packageManager.resolveActivityCompat(bindIntent, 0) != null
                 if (!canRequest) {
                     appWidgetHost.deleteAppWidgetId(appWidgetId)
@@ -364,12 +454,18 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
         } catch (_: Exception) {
-            try { appWidgetHost.deleteAppWidgetId(appWidgetId) } catch (_: Exception) {}
+            try {
+                appWidgetHost.deleteAppWidgetId(appWidgetId)
+            } catch (_: Exception) {
+            }
             PinWidgetResult.Denied
         }
     }
 
-    fun afterBound(widget: WidgetInfo, appWidgetId: Int): PinWidgetResult {
+    fun afterBound(
+        widget: WidgetInfo,
+        appWidgetId: Int,
+    ): PinWidgetResult {
         val configure = widget.provider.configure
         return if (configure == null) {
             commitPin(widget, appWidgetId)
@@ -379,18 +475,25 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
                 PendingWidgetBinding(
                     widget = widget,
                     appWidgetId = appWidgetId,
-                    configureIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
-                        .setComponent(configure)
-                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                )
+                    configureIntent =
+                        Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+                            .setComponent(configure)
+                            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId),
+                ),
             )
         }
     }
 
-    fun releaseAllocatedId(appWidgetId: Int, widget: WidgetInfo? = null) {
+    fun releaseAllocatedId(
+        appWidgetId: Int,
+        widget: WidgetInfo? = null,
+    ) {
         widget?.let { pendingCells.remove(it.key) }
         WidgetHostHolder.forget(appWidgetId)
-        try { appWidgetHost.deleteAppWidgetId(appWidgetId) } catch (_: Exception) {}
+        try {
+            appWidgetHost.deleteAppWidgetId(appWidgetId)
+        } catch (_: Exception) {
+        }
     }
 
     fun commitPendingPin(binding: PendingWidgetBinding) {
@@ -399,10 +502,16 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
 
     fun cancelPendingPin(binding: PendingWidgetBinding) {
         pendingCells.remove(binding.widget.key)
-        try { appWidgetHost.deleteAppWidgetId(binding.appWidgetId) } catch (_: Exception) {}
+        try {
+            appWidgetHost.deleteAppWidgetId(binding.appWidgetId)
+        } catch (_: Exception) {
+        }
     }
 
-    private fun commitPin(widget: WidgetInfo, appWidgetId: Int) {
+    private fun commitPin(
+        widget: WidgetInfo,
+        appWidgetId: Int,
+    ) {
         val key = widget.key
         known[key] = widget
         val ids = prefs.widgetAllocatedIds.toMutableSet()
@@ -421,19 +530,27 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
 
     fun unpinWidget(widget: WidgetInfo) {
         val key = widget.provider.provider.flattenToString()
-        prefs.widgetAllocatedIds.find { it.startsWith("$key|") }
-            ?.substringAfterLast('|')?.toIntOrNull()
+        prefs.widgetAllocatedIds
+            .find { it.startsWith("$key|") }
+            ?.substringAfterLast('|')
+            ?.toIntOrNull()
             ?.let { id ->
                 WidgetHostHolder.forget(id)
-                try { appWidgetHost.deleteAppWidgetId(id) } catch (_: Exception) {}
+                try {
+                    appWidgetHost.deleteAppWidgetId(id)
+                } catch (_: Exception) {
+                }
             }
 
-        prefs.widgetAllocatedIds = prefs.widgetAllocatedIds.toMutableSet()
-            .also { it.removeAll { e -> e.startsWith("$key|") } }
+        prefs.widgetAllocatedIds =
+            prefs.widgetAllocatedIds
+                .toMutableSet()
+                .also { it.removeAll { e -> e.startsWith("$key|") } }
         prefs.pinnedWidgets = prefs.pinnedWidgets.toMutableSet().also { it.remove(key) }
-        prefs.widgetSpans = prefs.widgetSpans.toMutableSet().also { entries ->
-            entries.removeAll { WidgetLayoutHelper.parseSpan(it)?.first == key }
-        }
+        prefs.widgetSpans =
+            prefs.widgetSpans.toMutableSet().also { entries ->
+                entries.removeAll { WidgetLayoutHelper.parseSpan(it)?.first == key }
+            }
         prefs.widgetPositions = prefs.widgetPositions.filterNot { WidgetGrid.parseCell(it)?.first == key }.toSet()
         prefs.widgetOrder = prefs.widgetOrder - key
         refreshPinnedAndIds()
@@ -443,27 +560,33 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
     fun savePlacements(placements: List<WidgetGrid.Placement>) {
         val cells = placements.associate { it.key to it.cell }
         if (cells == _widgetPositions.value) return
-        val others = prefs.widgetPositions.filterNot { entry ->
-            WidgetGrid.parseCell(entry)?.first in cells.keys
-        }
+        val others =
+            prefs.widgetPositions.filterNot { entry ->
+                WidgetGrid.parseCell(entry)?.first in cells.keys
+            }
         prefs.widgetPositions = others.toSet() + cells.map { (key, cell) -> WidgetGrid.encodeCell(key, cell) }
         _widgetPositions.value = _widgetPositions.value + cells
     }
 
-    private fun persistPosition(key: String, cell: WidgetGrid.Cell) {
+    private fun persistPosition(
+        key: String,
+        cell: WidgetGrid.Cell,
+    ) {
         prefs.widgetPositions = prefs.widgetPositions.filterNot { WidgetGrid.parseCell(it)?.first == key }.toSet() +
             WidgetGrid.encodeCell(key, cell)
     }
 
-    fun isPinned(widget: WidgetInfo): Boolean =
-        prefs.pinnedWidgets.contains(widget.provider.provider.flattenToString())
+    fun isPinned(widget: WidgetInfo): Boolean = prefs.pinnedWidgets.contains(widget.provider.provider.flattenToString())
 
     fun defaultSpan(
         widget: WidgetInfo,
-        cellDp: Int = WidgetLayoutHelper.CELL_DP
+        cellDp: Int = WidgetLayoutHelper.CELL_DP,
     ): WidgetLayoutHelper.WidgetSpan = WidgetLayoutHelper.defaultSpanFor(widget.provider, cellDp)
 
-    fun setWidgetSpan(widget: WidgetInfo, span: WidgetLayoutHelper.WidgetSpan) {
+    fun setWidgetSpan(
+        widget: WidgetInfo,
+        span: WidgetLayoutHelper.WidgetSpan,
+    ) {
         val next = WidgetLayoutHelper.clampSpan(span)
         val current = _widgetSpans.value[widget.key]
         if (current == next) return
@@ -471,33 +594,62 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
         _widgetSpans.value = _widgetSpans.value + (widget.key to next)
     }
 
-    private fun persistSpan(key: String, span: WidgetLayoutHelper.WidgetSpan) {
+    private fun persistSpan(
+        key: String,
+        span: WidgetLayoutHelper.WidgetSpan,
+    ) {
         val values = prefs.widgetSpans.toMutableSet()
         values.removeAll { WidgetLayoutHelper.parseSpan(it)?.first == key }
         values.add(WidgetLayoutHelper.encodeSpan(key, span))
         prefs.widgetSpans = values
     }
-
 }
 
 // ── Screen ──
 
 /**
- * A widget held under the finger: one from the picker ([isNew], not pinned yet) or a pinned one being
- * moved. [grab] is where the finger holds it, from its top-left corner, in px; [snapshot] is what a
- * pinned widget looked like when it was lifted.
+ * Structural metadata for the widget currently held under the finger: one from the picker ([isNew],
+ * not pinned yet) or a pinned one being moved. High-frequency pointer updates live on
+ * [WidgetDragState] so moving the finger never recomposes [WidgetsScreen], [WidgetGridCanvas], or
+ * any [LiveWidgetItem].
  */
-private data class WidgetDrag(
+@Immutable
+private data class WidgetDragSession(
     val widget: WidgetInfo,
     val span: WidgetLayoutHelper.WidgetSpan,
     val isNew: Boolean,
-    val pointerInRoot: Offset,
     val grab: Offset,
-    val snapshot: ImageBitmap? = null
+    val snapshot: ImageBitmap? = null,
 )
 
+@Stable
+private class WidgetDragState {
+    var session: WidgetDragSession? by mutableStateOf(null)
+    var pointerInRoot: Offset by mutableStateOf(Offset.Zero)
+    var scrollTick: Int by mutableIntStateOf(0)
+
+    fun start(
+        session: WidgetDragSession,
+        initialPointer: Offset,
+    ) {
+        pointerInRoot = initialPointer
+        this.session = session
+    }
+
+    fun updatePointer(pointer: Offset) {
+        pointerInRoot = pointer
+    }
+
+    fun clear() {
+        session = null
+    }
+}
+
 /** Grid geometry for the current width: square cells of [cellDp] with [spacingDp] gaps. */
-internal data class GridMetrics(val cellDp: Int, val spacingDp: Int) {
+internal data class GridMetrics(
+    val cellDp: Int,
+    val spacingDp: Int,
+) {
     val stepDp: Float get() = (cellDp + spacingDp).toFloat()
 }
 
@@ -514,24 +666,11 @@ private class WidgetLayoutRefs {
     val coordinates: MutableMap<String, LayoutCoordinates> = HashMap()
 }
 
-private val AUTO_SCROLL_EDGE = 72.dp
 private const val AUTO_SCROLL_STEP_PX = 18f
 private const val AUTO_SCROLL_FRAME_MS = 16L
-private const val GHOST_ALPHA = 0.92f
-private const val LIFTED_ALPHA = 0.3f
 private const val GHOST_SCALE = 1.04f
-
-/** A picked widget rises a little; the others are dimmed. */
 private const val SELECTED_SCALE = 1.02f
-private const val DIMMED_ALPHA = 0.55f
-private val OUTLINE_WIDTH = 2.dp
-
-
-/** Release speed of a finger, per second, that opens or closes the header whatever distance it was pulled. */
-private val HEADER_FLING_VELOCITY = 400.dp
-
-/** Space kept under the grid for the edit bar until it has been measured. */
-private val EDIT_BAR_RESERVE = 240.dp
+private const val PICKER_SHEET_MAX_HEIGHT_FRACTION = 0.88f
 
 /** How long to wait for the grid to grow under the edit bar before a picked widget is scrolled clear. */
 private const val EDIT_SCROLL_WAIT_MS = 400L
@@ -540,7 +679,7 @@ private const val EDIT_SCROLL_WAIT_MS = 400L
 @Composable
 fun WidgetsScreen(
     onBack: () -> Unit,
-    viewModel: WidgetsViewModel = viewModel()
+    viewModel: WidgetsViewModel = viewModel(),
 ) {
     val context = LocalContext.current
     val widgetBindDenied = stringResource(R.string.widget_bind_denied)
@@ -548,7 +687,7 @@ fun WidgetsScreen(
         FeatureUnavailableScreen(
             stringResource(R.string.widgets),
             stringResource(R.string.widget_unavailable_body),
-            onBack
+            onBack,
         )
         return
     }
@@ -565,9 +704,8 @@ fun WidgetsScreen(
     var selectedWidgetKey by remember { mutableStateOf<String?>(null) }
     var pendingGrant by remember { mutableStateOf<WidgetGrant?>(null) }
     var followUpIntent by remember { mutableStateOf<Intent?>(null) }
-    var drag by remember { mutableStateOf<WidgetDrag?>(null) }
-    // Bumped after each auto-scroll step, so the landing cell is recomputed while the finger rests.
-    var scrollTick by remember { mutableIntStateOf(0) }
+    val dragState = remember { WidgetDragState() }
+    val dragSession = dragState.session
     val refs = remember { WidgetLayoutRefs() }
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -575,40 +713,42 @@ fun WidgetsScreen(
     // The grid spans the screen width minus its side padding: four square cells and three gaps.
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
     // The same cell size the pre-built views were given (WidgetHostHolder.prewarm), so they need no new size.
-    val metrics = remember(screenWidthDp) {
-        GridMetrics(WidgetLayoutHelper.cellDpFor(screenWidthDp, VoidDimens.screenPadding.value), WidgetLayoutHelper.GRID_SPACING_DP)
-    }
-
-    val activityLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        when (val grant = pendingGrant) {
-            is WidgetGrant.Bind -> {
-                if (result.resultCode == android.app.Activity.RESULT_OK) {
-                    when (val next = viewModel.afterBound(grant.widget, grant.appWidgetId)) {
-                        is PinWidgetResult.NeedsConfiguration -> {
-                            pendingGrant = WidgetGrant.Configure(next.binding)
-                            followUpIntent = next.binding.configureIntent
-                            return@rememberLauncherForActivityResult
-                        }
-                        else -> Unit
-                    }
-                } else {
-                    viewModel.releaseAllocatedId(grant.appWidgetId, grant.widget)
-                }
-                pendingGrant = null
-            }
-            is WidgetGrant.Configure -> {
-                if (result.resultCode == android.app.Activity.RESULT_OK) {
-                    viewModel.commitPendingPin(grant.binding)
-                } else {
-                    viewModel.cancelPendingPin(grant.binding)
-                }
-                pendingGrant = null
-            }
-            null -> Unit
+    val metrics =
+        remember(screenWidthDp) {
+            GridMetrics(WidgetLayoutHelper.cellDpFor(screenWidthDp, VoidDimens.screenPadding.value), WidgetLayoutHelper.GRID_SPACING_DP)
         }
-    }
+
+    val activityLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            when (val grant = pendingGrant) {
+                is WidgetGrant.Bind -> {
+                    if (result.resultCode == android.app.Activity.RESULT_OK) {
+                        when (val next = viewModel.afterBound(grant.widget, grant.appWidgetId)) {
+                            is PinWidgetResult.NeedsConfiguration -> {
+                                pendingGrant = WidgetGrant.Configure(next.binding)
+                                followUpIntent = next.binding.configureIntent
+                                return@rememberLauncherForActivityResult
+                            }
+                            else -> Unit
+                        }
+                    } else {
+                        viewModel.releaseAllocatedId(grant.appWidgetId, grant.widget)
+                    }
+                    pendingGrant = null
+                }
+                is WidgetGrant.Configure -> {
+                    if (result.resultCode == android.app.Activity.RESULT_OK) {
+                        viewModel.commitPendingPin(grant.binding)
+                    } else {
+                        viewModel.cancelPendingPin(grant.binding)
+                    }
+                    pendingGrant = null
+                }
+                null -> Unit
+            }
+        }
 
     LaunchedEffect(followUpIntent) {
         val intent = followUpIntent ?: return@LaunchedEffect
@@ -622,7 +762,10 @@ fun WidgetsScreen(
         onDispose { WidgetHostHolder.onScreenClosed(context) }
     }
 
-    fun pin(widget: WidgetInfo, cell: WidgetGrid.Cell?) {
+    fun pin(
+        widget: WidgetInfo,
+        cell: WidgetGrid.Cell?,
+    ) {
         when (val result = viewModel.beginPinWidget(widget, cell)) {
             PinWidgetResult.Added -> Unit
             is PinWidgetResult.NeedsBind -> {
@@ -637,12 +780,21 @@ fun WidgetsScreen(
         }
     }
 
-    val spans = pinnedWidgets.associate { widget ->
-        widget.key to (widgetSpans[widget.key] ?: viewModel.defaultSpan(widget, metrics.cellDp))
-    }
-    val placements = remember(pinnedWidgets, spans, widgetPositions) {
-        WidgetGrid.resolve(pinnedWidgets.map { it.key }, widgetPositions, spans)
-    }
+    val spans =
+        remember(pinnedWidgets, widgetSpans, metrics.cellDp) {
+            pinnedWidgets.associate { widget ->
+                widget.key to (widgetSpans[widget.key] ?: viewModel.defaultSpan(widget, metrics.cellDp))
+            }
+        }
+    val pinnedKeys = remember(pinnedWidgets) { pinnedWidgets.map { it.key }.toImmutableSet() }
+    val immutableAllWidgets = remember(allWidgets) { allWidgets.toImmutableList() }
+    val orderedKeys = remember(pinnedWidgets) { pinnedWidgets.map { it.key } }
+    val pinnedByKey = remember(pinnedWidgets) { pinnedWidgets.associateBy { it.key } }
+    val placements =
+        remember(orderedKeys, spans, widgetPositions) {
+            WidgetGrid.resolve(orderedKeys, widgetPositions, spans)
+        }
+    val placementsLatest = rememberUpdatedState(placements)
     // Widgets without a stored cell or span (new, older layouts, collisions) get theirs saved once.
     LaunchedEffect(placements) {
         viewModel.savePlacements(placements)
@@ -651,24 +803,31 @@ fun WidgetsScreen(
         }
     }
 
-    // Where the held widget lands: the free cell nearest to the one under it.
-    val dropCell: WidgetGrid.Cell? = drag?.let { current ->
-        scrollTick // Read so an auto-scroll step recomputes the cell.
-        val topLeft = current.pointerInRoot - current.grab - refs.gridOrigin
-        val wanted = WidgetGrid.cellAt(
-            xDp = with(density) { topLeft.x.toDp().value },
-            yDp = with(density) { topLeft.y.toDp().value },
-            stepDp = metrics.stepDp,
-            span = current.span
-        )
-        val others = placements.filterNot { it.key == current.widget.key }
-        WidgetGrid.nearestFreeCell(others, current.widget.key, current.span, wanted)
-    }
+    // Isolated from root composition: dropCell is computed inside derivedStateOf and read only
+    // in WidgetGridCanvas's draw phase, WidgetDragGhost's offset lambda, and drop commit.
+    val dropCellState =
+        remember(dragState, density, metrics) {
+            derivedStateOf {
+                val current = dragState.session ?: return@derivedStateOf null
+                dragState.scrollTick
+                val topLeft = dragState.pointerInRoot - current.grab - refs.gridOrigin
+                val wanted =
+                    WidgetGrid.cellAt(
+                        xDp = with(density) { topLeft.x.toDp().value },
+                        yDp = with(density) { topLeft.y.toDp().value },
+                        stepDp = metrics.stepDp,
+                        span = current.span,
+                    )
+                val currentPlacements = placementsLatest.value
+                val others = currentPlacements.filterNot { it.key == current.widget.key }
+                WidgetGrid.nearestFreeCell(others, current.widget.key, current.span, wanted)
+            }
+        }
 
     fun endDrag(commit: Boolean) {
-        val current = drag ?: return
-        val cell = dropCell
-        drag = null
+        val current = dragState.session ?: return
+        val cell = dropCellState.value
+        dragState.clear()
         if (!commit || cell == null) return
         haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
         if (current.isNew) {
@@ -680,21 +839,23 @@ fun WidgetsScreen(
     }
 
     // While a widget is held near the top or bottom of the grid, scroll the grid toward that edge.
-    LaunchedEffect(drag != null) {
-        while (drag != null) {
-            val y = drag?.pointerInRoot?.y ?: break
-            val edge = with(density) { AUTO_SCROLL_EDGE.toPx() }
-            val step = when {
-                y > refs.viewport.bottom - edge -> AUTO_SCROLL_STEP_PX
-                y < refs.viewport.top + edge -> -AUTO_SCROLL_STEP_PX
-                else -> 0f
-            }
-            if (step != 0f && scrollState.scrollBy(step) != 0f) scrollTick++
+    LaunchedEffect(dragSession != null) {
+        if (dragSession == null) return@LaunchedEffect
+        val edge = with(density) { VoidDimens.widgetAutoScrollEdge.toPx() }
+        while (isActive && dragState.session != null) {
+            val y = dragState.pointerInRoot.y
+            val step =
+                when {
+                    y > refs.viewport.bottom - edge -> AUTO_SCROLL_STEP_PX
+                    y < refs.viewport.top + edge -> -AUTO_SCROLL_STEP_PX
+                    else -> 0f
+                }
+            if (step != 0f && scrollState.scrollBy(step) != 0f) dragState.scrollTick++
             delay(AUTO_SCROLL_FRAME_MS)
         }
     }
 
-    val editing = drag != null || selectedWidgetKey != null
+    val editing = dragSession != null || selectedWidgetKey != null
     val motion = MaterialTheme.motionScheme
     val scope = rememberCoroutineScope()
     val panelSettled by LocalPanelSettled.current
@@ -709,15 +870,16 @@ fun WidgetsScreen(
     val settleSpec = motion.defaultSpatialSpec<Float>()
     val settleSpecLatest = rememberUpdatedState(settleSpec)
     val headerEnabled by rememberUpdatedState(!editing && !showPicker && !headerPinnedOpen)
-    val flingVelocityPx = with(density) { HEADER_FLING_VELOCITY.toPx() }
-    val revealConnection = remember(headerState, flingVelocityPx) {
-        RevealHeaderConnection(
-            state = headerState,
-            flingVelocityPx = flingVelocityPx,
-            settleSpec = { settleSpecLatest.value },
-            isEnabled = { headerEnabled }
-        )
-    }
+    val flingVelocityPx = with(density) { VoidDimens.widgetHeaderFlingVelocity.toPx() }
+    val revealConnection =
+        remember(headerState, flingVelocityPx) {
+            RevealHeaderConnection(
+                state = headerState,
+                flingVelocityPx = flingVelocityPx,
+                settleSpec = { settleSpecLatest.value },
+                isEnabled = { headerEnabled },
+            )
+        }
     // It is out while the screen is empty and nothing else is going on, away while a widget is being
     // customized or added, and otherwise (a screen with widgets) opened from the strip at the top.
     val headerForcedOpen = headerPinnedOpen && !editing && !showPicker
@@ -727,7 +889,7 @@ fun WidgetsScreen(
     // Leaving customize mode with the system Back puts the widget down instead of leaving the screen,
     // and an open header closes first, the way a sheet does.
     val headerHidden by remember { derivedStateOf { headerState.isHidden } }
-    val canDismissEditMode = selectedWidgetKey != null && drag == null
+    val canDismissEditMode = selectedWidgetKey != null && dragSession == null
     val canDismissHeader = !headerHidden && headerEnabled
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
@@ -737,7 +899,7 @@ fun WidgetsScreen(
                 canDismissEditMode -> selectedWidgetKey = null
                 canDismissHeader -> scope.launch { headerState.hide(settleSpec) }
             }
-        }
+        },
     )
     // The picker's provider list is the heavy part of this screen. It loads in the background once the
     // panel has arrived, so it is ready by the time Add widget is tapped.
@@ -747,25 +909,27 @@ fun WidgetsScreen(
     // Kept and pre-built views show on the first frame; the others are built one per frame. On Android
     // 12 and later a view inflates off the main thread, so that starts at once; before it the inflation
     // is on the main thread and waits for the slide-in (see [rememberStagedKeys]).
-    val builtKeys = rememberStagedKeys(
-        keys = placements.map { it.key },
-        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || panelSettled,
-        isReady = { key -> widgetIds[key]?.let { WidgetHostHolder.isReady(it, context) } == true }
-    )
+    val builtKeys =
+        rememberStagedKeys(
+            keys = placements.map { it.key },
+            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S || panelSettled,
+            isReady = { key -> widgetIds[key]?.let { WidgetHostHolder.isReady(it, context) } == true },
+        )
     // The size buttons of the edit bar and the screen reader's resize actions offer the same steps.
     val selectedPlacement = placements.firstOrNull { it.key == selectedWidgetKey }
-    val selectedSteps = selectedPlacement?.let { placement ->
-        val provider = selectedWidget?.provider
-        WidgetGrid.resizeSteps(
-            others = placements.filterNot { it.key == placement.key },
-            placement = placement,
-            resizesHorizontally = provider != null && provider.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0,
-            resizesVertically = provider != null && provider.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0
-        )
-    }
+    val selectedSteps =
+        selectedPlacement?.let { placement ->
+            val provider = selectedWidget?.provider
+            WidgetGrid.resizeSteps(
+                others = placements.filterNot { it.key == placement.key },
+                placement = placement,
+                resizesHorizontally = provider != null && provider.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0,
+                resizesVertically = provider != null && provider.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0,
+            )
+        }
     // The bar's measured height, so a picked widget can be scrolled clear of it.
     var editBarHeightPx by remember { mutableIntStateOf(0) }
-    val editBarReservePx = if (editBarHeightPx > 0) editBarHeightPx.toFloat() else with(density) { EDIT_BAR_RESERVE.toPx() }
+    val editBarReservePx = if (editBarHeightPx > 0) editBarHeightPx.toFloat() else with(density) { VoidDimens.widgetEditBarReserve.toPx() }
     // A widget picked for customizing may sit under the bar: bring it into the clear part of the screen.
     LaunchedEffect(selectedWidgetKey) {
         val key = selectedWidgetKey ?: return@LaunchedEffect
@@ -773,12 +937,13 @@ fun WidgetsScreen(
         val margin = with(density) { VoidDimens.sectionSpacing.toPx() }
         val clearTop = refs.viewport.top + margin
         val clearBottom = refs.viewport.bottom - editBarReservePx - margin
-        val delta = when {
-            // Never past the widget's own top: one taller than the clear space stays where it is.
-            bounds.bottom > clearBottom -> minOf(bounds.bottom - clearBottom, bounds.top - clearTop).coerceAtLeast(0f)
-            bounds.top < clearTop -> bounds.top - clearTop
-            else -> 0f
-        }
+        val delta =
+            when {
+                // Never past the widget's own top: one taller than the clear space stays where it is.
+                bounds.bottom > clearBottom -> minOf(bounds.bottom - clearBottom, bounds.top - clearTop).coerceAtLeast(0f)
+                bounds.top < clearTop -> bounds.top - clearTop
+                else -> 0f
+            }
         // The room under the last widget appears with the next layout: scroll once the range has it.
         if (delta > 0f) {
             withTimeoutOrNull(EDIT_SCROLL_WAIT_MS) { snapshotFlow { scrollState.maxValue }.first { it >= scrollState.value + delta } }
@@ -789,60 +954,67 @@ fun WidgetsScreen(
     val showOptionsLabel = stringResource(R.string.widget_header_show)
     val statusBarHeight = LocalFixedStatusBarHeight.current
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { refs.screenOrigin = it.positionInRoot() }
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { refs.screenOrigin = it.positionInRoot() },
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = statusBarHeight)
-                .navigationBarsPadding()
-                .screenBackSwipe(onBack, enabled = LocalContentSwipeToBack.current && !editing)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = statusBarHeight)
+                    .navigationBarsPadding()
+                    .screenBackSwipe(onBack, enabled = LocalContentSwipeToBack.current && !editing),
         ) {
             BoxWithConstraints(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .onGloballyPositioned { refs.viewport = it.boundsInRoot() }
-                    .nestedScroll(revealConnection)
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .onGloballyPositioned { refs.viewport = it.boundsInRoot() }
+                        .nestedScroll(revealConnection),
             ) {
                 val visibleRows = ((maxHeight - VoidDimens.sectionSpacing * 2).value / metrics.stepDp).toInt()
-                val rows = maxOf(
-                    WidgetGrid.rowCount(placements) + if (editing) 1 else 0,
-                    dropCell?.let { it.row + (drag?.span?.rows ?: 1) } ?: 0,
-                    if (editing) visibleRows else 0
-                )
+                val rows by remember(placements, editing, visibleRows, dragSession) {
+                    derivedStateOf {
+                        maxOf(
+                            WidgetGrid.rowCount(placements) + if (editing) 1 else 0,
+                            dropCellState.value?.let { it.row + (dragSession?.span?.rows ?: 1) } ?: 0,
+                            if (editing) visibleRows else 0,
+                        )
+                    }
+                }
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(scrollState, enabled = drag == null)
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(scrollState, enabled = dragSession == null),
                 ) {
                     WidgetGridCanvas(
                         rows = rows,
                         metrics = metrics,
                         showCells = editing,
-                        dropCell = dropCell,
-                        dropSpan = drag?.span,
+                        dropCellProvider = { dropCellState.value },
+                        dropSpan = dragSession?.span,
                         onBackgroundTap = {
                             selectedWidgetKey = null
                             // A tap beside the widgets also puts a header that was pulled out away.
                             if (headerEnabled) scope.launch { headerState.hide(settleSpec) }
                         },
                         // The grid starts below the strip that opens the header, so a widget never sits under it.
-                        modifier = Modifier
-                            .padding(
-                                start = VoidDimens.screenPadding,
-                                end = VoidDimens.screenPadding,
-                                top = PULL_ZONE_HEIGHT,
-                                bottom = VoidDimens.sectionSpacing
-                            )
-                            .onGloballyPositioned { refs.gridOrigin = it.positionInRoot() }
+                        modifier =
+                            Modifier
+                                .padding(
+                                    start = VoidDimens.screenPadding,
+                                    end = VoidDimens.screenPadding,
+                                    top = VoidDimens.revealPullZoneHeight,
+                                    bottom = VoidDimens.sectionSpacing,
+                                ).onGloballyPositioned { refs.gridOrigin = it.positionInRoot() },
                     ) {
-                        val byKey = pinnedWidgets.associateBy { it.key }
                         placements.forEach { placement ->
-                            val widget = byKey[placement.key] ?: return@forEach
+                            val widget = pinnedByKey[placement.key] ?: return@forEach
                             val widgetId = widgetIds[placement.key] ?: return@forEach
                             key(placement.key) {
                                 LiveWidgetItem(
@@ -854,7 +1026,7 @@ fun WidgetsScreen(
                                     resizeSteps = if (selectedWidgetKey == widget.key) selectedSteps else null,
                                     selected = selectedWidgetKey == widget.key,
                                     dimmed = selectedWidgetKey != null && selectedWidgetKey != widget.key,
-                                    lifted = drag?.widget?.key == widget.key,
+                                    lifted = dragSession?.widget?.key == widget.key,
                                     onPositioned = { coordinates -> refs.coordinates[widget.key] = coordinates },
                                     onSelected = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -862,17 +1034,29 @@ fun WidgetsScreen(
                                     },
                                     onDeselect = { selectedWidgetKey = null },
                                     onMoveStart = { grab, pointer, snapshot ->
-                                        drag = WidgetDrag(widget, placement.span, isNew = false, pointerInRoot = pointer, grab = grab, snapshot = snapshot)
+                                        dragState.start(
+                                            session =
+                                                WidgetDragSession(
+                                                    widget = widget,
+                                                    span = placement.span,
+                                                    isNew = false,
+                                                    grab = grab,
+                                                    snapshot = snapshot,
+                                                ),
+                                            initialPointer = pointer,
+                                        )
                                     },
-                                    onMove = { pointer -> drag = drag?.copy(pointerInRoot = pointer) },
+                                    onMove = dragState::updatePointer,
                                     onMoveEnd = { endDrag(commit = true) },
                                     onMoveBy = { columns, rowsDelta ->
                                         val others = placements.filterNot { it.key == widget.key }
                                         WidgetGrid.moved(others, placement, columns, rowsDelta)?.let { cell ->
-                                            viewModel.savePlacements(placements.map { if (it.key == widget.key) it.copy(cell = cell) else it })
+                                            viewModel.savePlacements(
+                                                placements.map { if (it.key == widget.key) it.copy(cell = cell) else it },
+                                            )
                                         }
                                     },
-                                    onResize = { span -> viewModel.setWidgetSpan(widget, span) }
+                                    onResize = { span -> viewModel.setWidgetSpan(widget, span) },
                                 )
                             }
                         }
@@ -883,25 +1067,27 @@ fun WidgetsScreen(
 
                 when {
                     isLoading && pinnedWidgets.isEmpty() -> LoadingIndicator(modifier = Modifier.align(Alignment.Center))
-                    pinnedWidgets.isEmpty() && drag == null -> Column(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .padding(VoidDimens.screenPadding),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            stringResource(R.string.widget_empty),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(Modifier.height(VoidDimens.compactSpacing))
-                        Text(
-                            stringResource(R.string.widget_empty_hint),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                    pinnedWidgets.isEmpty() && dragSession == null ->
+                        Column(
+                            modifier =
+                                Modifier
+                                    .align(Alignment.Center)
+                                    .padding(VoidDimens.screenPadding),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                stringResource(R.string.widget_empty),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(VoidDimens.compactSpacing))
+                            Text(
+                                stringResource(R.string.widget_empty_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                 }
             }
         }
@@ -920,9 +1106,10 @@ fun WidgetsScreen(
                         if (headerState.isHidden) headerState.show(settleSpec) else headerState.hide(settleSpec)
                     }
                 },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = statusBarHeight)
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = statusBarHeight),
             )
         }
         // The header floats over the grid so that showing it never moves a widget, and it is dragged up
@@ -933,33 +1120,38 @@ fun WidgetsScreen(
         if (panelSettled) {
             WidgetsHeader(
                 onAddWidget = { showPicker = true },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .revealHeader(headerState)
-                    .revealHeaderDrag(headerState, headerDrag, flingVelocityPx, settleSpec)
-                    .then(
-                        if (headerHidden) Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false } else Modifier
-                    )
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .revealHeader(headerState)
+                        .revealHeaderDrag(headerState, headerDrag, flingVelocityPx, settleSpec)
+                        .then(
+                            if (headerHidden) Modifier.clearAndSetSemantics {}.focusProperties { canFocus = false } else Modifier,
+                        ),
             )
         }
 
         AnimatedVisibility(
-            visible = selectedWidget != null && drag == null,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = VoidDimens.rowSpacing)
-                .onSizeChanged { editBarHeightPx = it.height },
-            enter = slideInVertically(motion.defaultSpatialSpec<IntOffset>().stoppingAtOnePixel()) { it } +
-                fadeIn(motion.defaultEffectsSpec()),
-            exit = slideOutVertically(motion.fastSpatialSpec<IntOffset>().stoppingAtOnePixel()) { it } +
-                fadeOut(motion.fastEffectsSpec())
+            visible = selectedWidget != null && dragSession == null,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = VoidDimens.rowSpacing)
+                    .onSizeChanged { editBarHeightPx = it.height },
+            enter =
+                slideInVertically(motion.defaultSpatialSpec<IntOffset>().stoppingAtOnePixel()) { it } +
+                    fadeIn(motion.defaultEffectsSpec()),
+            exit =
+                slideOutVertically(motion.fastSpatialSpec<IntOffset>().stoppingAtOnePixel()) { it } +
+                    fadeOut(motion.fastEffectsSpec()),
         ) {
             val barTarget = barWidget[0]
             if (barTarget != null) {
                 val widgetId = widgetIds[barTarget.key]
-                val barSpan = placements.firstOrNull { it.key == barTarget.key }?.span
-                    ?: WidgetLayoutHelper.WidgetSpan(1, 1)
+                val barSpan =
+                    placements.firstOrNull { it.key == barTarget.key }?.span
+                        ?: WidgetLayoutHelper.WidgetSpan(1, 1)
                 WidgetEditBar(
                     title = stringResource(R.string.widget_edit_title, barTarget.label),
                     span = barSpan,
@@ -974,30 +1166,30 @@ fun WidgetsScreen(
                             activityLauncher.launch(
                                 Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
                                     .setComponent(configure)
-                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId),
                             )
                         }
                     },
                     onRemove = { widgetToRemove = barTarget },
-                    onDone = { selectedWidgetKey = null }
+                    onDone = { selectedWidgetKey = null },
                 )
             }
         }
 
         WidgetPickerPanel(
             visible = showPicker,
-            dragging = drag?.isNew == true,
+            dragging = dragSession?.isNew == true,
             isLoading = isLoadingProviders,
-            allWidgets = allWidgets,
-            pinnedKeys = pinnedWidgets.map { it.key }.toSet(),
-            loadPreview = viewModel::previewFor,
-            cachedPreview = viewModel::cachedPreview,
+            allWidgets = immutableAllWidgets,
+            pinnedKeys = pinnedKeys,
+            loadPreview = viewModel::previewBitmapFor,
+            cachedPreview = viewModel::cachedPreviewBitmap,
             ghostSizeFor = { widget ->
                 val span = viewModel.defaultSpan(widget, metrics.cellDp)
                 with(density) {
                     Size(
                         WidgetGrid.extentDp(span.columns, metrics.cellDp, metrics.spacingDp).dp.toPx(),
-                        WidgetGrid.extentDp(span.rows, metrics.cellDp, metrics.spacingDp).dp.toPx()
+                        WidgetGrid.extentDp(span.rows, metrics.cellDp, metrics.spacingDp).dp.toPx(),
                     )
                 }
             },
@@ -1009,27 +1201,33 @@ fun WidgetsScreen(
             onDragStart = { widget, pointer, ghost ->
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 selectedWidgetKey = null
-                drag = WidgetDrag(
-                    widget = widget,
-                    span = viewModel.defaultSpan(widget, metrics.cellDp),
-                    isNew = true,
-                    pointerInRoot = pointer,
-                    grab = Offset(ghost.width / 2f, ghost.height / 2f)
+                dragState.start(
+                    session =
+                        WidgetDragSession(
+                            widget = widget,
+                            span = viewModel.defaultSpan(widget, metrics.cellDp),
+                            isNew = true,
+                            grab = Offset(ghost.width / 2f, ghost.height / 2f),
+                        ),
+                    initialPointer = pointer,
                 )
             },
-            onDrag = { pointer -> drag = drag?.copy(pointerInRoot = pointer) },
+            onDrag = dragState::updatePointer,
             onDragEnd = { endDrag(commit = true) },
-            onDragCancel = { endDrag(commit = false) }
+            onDragCancel = { endDrag(commit = false) },
         )
 
-        drag?.let { current ->
+        dragSession?.let { current ->
             WidgetDragGhost(
                 widget = current.widget,
                 snapshot = current.snapshot,
-                preview = viewModel.cachedPreview(current.widget),
-                topLeft = current.pointerInRoot - current.grab - refs.screenOrigin,
+                preview = viewModel.cachedPreviewBitmap(current.widget),
+                offsetProvider = {
+                    val topLeft = dragState.pointerInRoot - current.grab - refs.screenOrigin
+                    IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt())
+                },
                 widthDp = WidgetGrid.extentDp(current.span.columns, metrics.cellDp, metrics.spacingDp),
-                heightDp = WidgetGrid.extentDp(current.span.rows, metrics.cellDp, metrics.spacingDp)
+                heightDp = WidgetGrid.extentDp(current.span.rows, metrics.cellDp, metrics.spacingDp),
             )
         }
     }
@@ -1042,15 +1240,17 @@ fun WidgetsScreen(
                 Text(
                     stringResource(R.string.widget_remove_message, widget.label),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.unpinWidget(widget)
-                    selectedWidgetKey = null
-                    widgetToRemove = null
-                }) {
+                TextButton(
+                    onClick = {
+                        viewModel.unpinWidget(widget)
+                        selectedWidgetKey = null
+                        widgetToRemove = null
+                    },
+                ) {
                     Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -1058,61 +1258,75 @@ fun WidgetsScreen(
                 TextButton(onClick = { widgetToRemove = null }) {
                     Text(stringResource(R.string.cancel))
                 }
-            }
+            },
         )
     }
 }
 
 /**
  * The grid area: [rows] rows of square cells. While editing ([showCells]) every cell is outlined and
- * the cell a held widget would land on ([dropCell], [dropSpan]) is highlighted. A tap on an empty
- * part leaves edit mode.
+ * the cell a held widget would land on ([dropCellProvider], [dropSpan]) is highlighted in the draw
+ * phase without recomposing the grid or its children. A tap on an empty part leaves edit mode.
  */
 @Composable
 private fun WidgetGridCanvas(
     rows: Int,
     metrics: GridMetrics,
     showCells: Boolean,
-    dropCell: WidgetGrid.Cell?,
+    dropCellProvider: () -> WidgetGrid.Cell?,
     dropSpan: WidgetLayoutHelper.WidgetSpan?,
     onBackgroundTap: () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     val cellColor = MaterialTheme.colorScheme.outlineVariant
     val dropColor = MaterialTheme.colorScheme.primary
     val onBackgroundTapLatest = rememberUpdatedState(onBackgroundTap)
     val heightDp = if (rows > 0) WidgetGrid.extentDp(rows, metrics.cellDp, metrics.spacingDp) else 0
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(heightDp.dp)
-            .pointerInput(Unit) { detectTapGestures { onBackgroundTapLatest.value() } }
-            .drawBehind {
-                val step = metrics.stepDp.dp.toPx()
-                val cell = metrics.cellDp.dp.toPx()
-                val radius = CornerRadius(VoidDimens.sectionSpacing.toPx())
-                if (showCells) {
-                    for (row in 0 until rows) {
-                        for (column in 0 until WidgetLayoutHelper.GRID_COLUMNS) {
-                            drawRoundRect(
-                                color = cellColor,
-                                topLeft = Offset(column * step, row * step),
-                                size = Size(cell, cell),
-                                cornerRadius = radius,
-                                style = Stroke(width = 1.dp.toPx())
-                            )
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(heightDp.dp)
+                .pointerInput(Unit) { detectTapGestures { onBackgroundTapLatest.value() } }
+                .drawBehind {
+                    val step = metrics.stepDp.dp.toPx()
+                    val cell = metrics.cellDp.dp.toPx()
+                    val radius = CornerRadius(VoidDimens.sectionSpacing.toPx())
+                    if (showCells) {
+                        val borderStroke = Stroke(width = VoidDimens.hairlineBorderWidth.toPx())
+                        for (row in 0 until rows) {
+                            for (column in 0 until WidgetLayoutHelper.GRID_COLUMNS) {
+                                drawRoundRect(
+                                    color = cellColor,
+                                    topLeft = Offset(column * step, row * step),
+                                    size = Size(cell, cell),
+                                    cornerRadius = radius,
+                                    style = borderStroke,
+                                )
+                            }
                         }
                     }
-                }
-                if (dropCell != null && dropSpan != null) {
-                    val width = WidgetGrid.extentDp(dropSpan.columns, metrics.cellDp, metrics.spacingDp).dp.toPx()
-                    val height = WidgetGrid.extentDp(dropSpan.rows, metrics.cellDp, metrics.spacingDp).dp.toPx()
-                    val topLeft = Offset(dropCell.column * step, dropCell.row * step)
-                    drawRoundRect(color = dropColor.copy(alpha = 0.16f), topLeft = topLeft, size = Size(width, height), cornerRadius = radius)
-                    drawRoundRect(color = dropColor, topLeft = topLeft, size = Size(width, height), cornerRadius = radius, style = Stroke(2.dp.toPx()))
-                }
-            }
+                    val dropCell = dropCellProvider()
+                    if (dropCell != null && dropSpan != null) {
+                        val width = WidgetGrid.extentDp(dropSpan.columns, metrics.cellDp, metrics.spacingDp).dp.toPx()
+                        val height = WidgetGrid.extentDp(dropSpan.rows, metrics.cellDp, metrics.spacingDp).dp.toPx()
+                        val topLeft = Offset(dropCell.column * step, dropCell.row * step)
+                        drawRoundRect(
+                            color = dropColor.copy(alpha = VoidAlpha.dropCellFill),
+                            topLeft = topLeft,
+                            size = Size(width, height),
+                            cornerRadius = radius,
+                        )
+                        drawRoundRect(
+                            color = dropColor,
+                            topLeft = topLeft,
+                            size = Size(width, height),
+                            cornerRadius = radius,
+                            style = Stroke(VoidDimens.widgetOutlineWidth.toPx()),
+                        )
+                    }
+                },
     ) {
         content()
     }
@@ -1137,7 +1351,7 @@ private fun LiveWidgetItem(
     onMove: (pointerInRoot: Offset) -> Unit,
     onMoveEnd: () -> Unit,
     onMoveBy: (columns: Int, rows: Int) -> Unit,
-    onResize: (WidgetLayoutHelper.WidgetSpan) -> Unit
+    onResize: (WidgetLayoutHelper.WidgetSpan) -> Unit,
 ) {
     val span = placement.span
     val widthDp = WidgetGrid.extentDp(span.columns, metrics.cellDp, metrics.spacingDp)
@@ -1146,7 +1360,6 @@ private fun LiveWidgetItem(
     val motion = MaterialTheme.motionScheme
     val shape = MaterialTheme.shapes.largeIncreased
     val outlineColor = MaterialTheme.colorScheme.primary
-    val spanLatest = rememberUpdatedState(span)
     val selectedLatest = rememberUpdatedState(selected)
     val onPositionedLatest = rememberUpdatedState(onPositioned)
     val onSelectedLatest = rememberUpdatedState(onSelected)
@@ -1159,21 +1372,22 @@ private fun LiveWidgetItem(
     // The item stays in place while held (a snapshot follows the finger), so its coordinates stay valid.
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val hostView = remember { arrayOfNulls<View>(1) }
-    val target = with(density) {
-        IntOffset(
-            (placement.cell.column * metrics.stepDp).dp.roundToPx(),
-            (placement.cell.row * metrics.stepDp).dp.roundToPx()
-        )
-    }
+    val target =
+        with(density) {
+            IntOffset(
+                (placement.cell.column * metrics.stepDp).dp.roundToPx(),
+                (placement.cell.row * metrics.stepDp).dp.roundToPx(),
+            )
+        }
     // A widget that changes cell glides there on the theme's spatial spring instead of jumping.
     val offset by animateIntOffsetAsState(
         target,
         motion.defaultSpatialSpec<IntOffset>().stoppingAtOnePixel(),
-        label = "widget_cell"
+        label = "widget_cell",
     )
     // Picking a widget lifts it a little and quiets the others, so the one being customized is obvious.
     val lift by animateFloatAsState(if (selected) SELECTED_SCALE else 1f, motion.defaultSpatialSpec(), label = "widget_lift")
-    val quiet by animateFloatAsState(if (dimmed) DIMMED_ALPHA else 1f, motion.defaultEffectsSpec(), label = "widget_quiet")
+    val quiet by animateFloatAsState(if (dimmed) VoidAlpha.widgetSelectedDim else 1f, motion.defaultEffectsSpec(), label = "widget_quiet")
     val outline by animateFloatAsState(if (selected) 1f else 0f, motion.defaultEffectsSpec(), label = "widget_outline")
     // A kept or pre-built view shows at once, fully drawn. A view built now fades in quickly over a tile
     // of its size, so nothing jumps while the provider draws it.
@@ -1194,96 +1408,141 @@ private fun LiveWidgetItem(
     val downLabel = stringResource(R.string.widget_action_move_down)
 
     Box(
-        modifier = Modifier
-            .offset { offset }
-            .size(widthDp.dp, heightDp.dp)
-            .zIndex(if (selected) 1f else 0f)
-            .graphicsLayer {
-                alpha = (if (lifted) LIFTED_ALPHA else 1f) * quiet
-                scaleX = lift
-                scaleY = lift
-            }
-            .onGloballyPositioned {
-                coordinates[0] = it
-                onPositionedLatest.value(it)
-            }
-            .drawWithContent {
-                drawContent()
-                if (outline > 0f) {
-                    drawOutline(
-                        outline = shape.createOutline(size, layoutDirection, this),
-                        color = outlineColor.copy(alpha = outline),
-                        style = Stroke(width = OUTLINE_WIDTH.toPx())
-                    )
+        modifier =
+            Modifier
+                .offset { offset }
+                .size(widthDp.dp, heightDp.dp)
+                .zIndex(if (selected) 1f else 0f)
+                .graphicsLayer {
+                    alpha = (if (lifted) VoidAlpha.widgetLifted else 1f) * quiet
+                    scaleX = lift
+                    scaleY = lift
+                }.onGloballyPositioned {
+                    coordinates[0] = it
+                    onPositionedLatest.value(it)
+                }.drawWithContent {
+                    drawContent()
+                    if (outline > 0f) {
+                        drawOutline(
+                            outline = shape.createOutline(size, layoutDirection, this),
+                            color = outlineColor.copy(alpha = outline),
+                            style = Stroke(width = VoidDimens.widgetOutlineWidth.toPx()),
+                        )
+                    }
                 }
-            }
-            // A screen reader has no long press and no drag: the same customizing is offered as actions.
-            .semantics {
-                val actions = mutableListOf<CustomAccessibilityAction>()
-                if (!selected) {
-                    actions += CustomAccessibilityAction(customizeLabel) { onSelectedLatest.value(); true }
-                } else {
-                    // The same steps as the edit bar's buttons: only the sizes that fit.
-                    resizeSteps?.wider?.let { span -> actions += CustomAccessibilityAction(widerLabel) { onResizeLatest.value(span); true } }
-                    resizeSteps?.narrower?.let { span -> actions += CustomAccessibilityAction(narrowerLabel) { onResizeLatest.value(span); true } }
-                    resizeSteps?.taller?.let { span -> actions += CustomAccessibilityAction(tallerLabel) { onResizeLatest.value(span); true } }
-                    resizeSteps?.shorter?.let { span -> actions += CustomAccessibilityAction(shorterLabel) { onResizeLatest.value(span); true } }
-                    actions += CustomAccessibilityAction(leftLabel) { onMoveByLatest.value(-1, 0); true }
-                    actions += CustomAccessibilityAction(rightLabel) { onMoveByLatest.value(1, 0); true }
-                    actions += CustomAccessibilityAction(upLabel) { onMoveByLatest.value(0, -1); true }
-                    actions += CustomAccessibilityAction(downLabel) { onMoveByLatest.value(0, 1); true }
-                }
-                customActions = actions
-            }
-            .pointerInput(widget.key) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
-                    val wasSelected = selectedLatest.value
-                    if (!wasSelected) {
-                        // Only a still finger held for the long-press time lifts the widget: a tap belongs to the
-                        // widget, and a finger that moves first is scrolling the grid or the widget itself.
-                        val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                            var gaveUp = false
-                            while (!gaveUp) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == down.id }
-                                gaveUp = change == null || !change.pressed ||
-                                    (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                // A screen reader has no long press and no drag: the same customizing is offered as actions.
+                .semantics {
+                    val actions = mutableListOf<CustomAccessibilityAction>()
+                    if (!selected) {
+                        actions +=
+                            CustomAccessibilityAction(customizeLabel) {
+                                onSelectedLatest.value()
+                                true
                             }
-                            true
+                    } else {
+                        // The same steps as the edit bar's buttons: only the sizes that fit.
+                        resizeSteps?.wider?.let { span ->
+                            actions +=
+                                CustomAccessibilityAction(widerLabel) {
+                                    onResizeLatest.value(span)
+                                    true
+                                }
                         }
-                        if (released != null) return@awaitEachGesture
-                        onSelectedLatest.value()
-                    }
-                    currentEvent.changes.forEach { it.consume() }
-                    val toRoot: (Offset) -> Offset = { local -> coordinates[0]?.localToRoot(local) ?: local }
-                    var moving = false
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        event.changes.forEach { it.consume() }
-                        if (!change.pressed) break
-                        if (!moving && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                            moving = true
-                            val snapshot = runCatching { hostView[0]?.drawToBitmap()?.asImageBitmap() }.getOrNull()
-                            onMoveStartLatest.value(down.position, toRoot(change.position), snapshot)
+                        resizeSteps?.narrower?.let { span ->
+                            actions +=
+                                CustomAccessibilityAction(narrowerLabel) {
+                                    onResizeLatest.value(span)
+                                    true
+                                }
                         }
-                        if (moving) onMoveLatest.value(toRoot(change.position))
+                        resizeSteps?.taller?.let { span ->
+                            actions +=
+                                CustomAccessibilityAction(tallerLabel) {
+                                    onResizeLatest.value(span)
+                                    true
+                                }
+                        }
+                        resizeSteps?.shorter?.let { span ->
+                            actions +=
+                                CustomAccessibilityAction(shorterLabel) {
+                                    onResizeLatest.value(span)
+                                    true
+                                }
+                        }
+                        actions +=
+                            CustomAccessibilityAction(leftLabel) {
+                                onMoveByLatest.value(-1, 0)
+                                true
+                            }
+                        actions +=
+                            CustomAccessibilityAction(rightLabel) {
+                                onMoveByLatest.value(1, 0)
+                                true
+                            }
+                        actions +=
+                            CustomAccessibilityAction(upLabel) {
+                                onMoveByLatest.value(0, -1)
+                                true
+                            }
+                        actions +=
+                            CustomAccessibilityAction(downLabel) {
+                                onMoveByLatest.value(0, 1)
+                                true
+                            }
                     }
-                    when {
-                        moving -> onMoveEndLatest.value()
-                        wasSelected -> onDeselectLatest.value()
+                    customActions = actions
+                }.pointerInput(widget.key) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+                        val wasSelected = selectedLatest.value
+                        if (!wasSelected) {
+                            // Only a still finger held for the long-press time lifts the widget: a tap belongs to the
+                            // widget, and a finger that moves first is scrolling the grid or the widget itself.
+                            val released =
+                                withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                    var gaveUp = false
+                                    while (!gaveUp) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                        gaveUp = change == null ||
+                                            !change.pressed ||
+                                            (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                                    }
+                                    true
+                                }
+                            if (released != null) return@awaitEachGesture
+                            onSelectedLatest.value()
+                        }
+                        currentEvent.changes.forEach { it.consume() }
+                        val toRoot: (Offset) -> Offset = { local -> coordinates[0]?.localToRoot(local) ?: local }
+                        var moving = false
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            event.changes.forEach { it.consume() }
+                            if (!change.pressed) break
+                            if (!moving && (change.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                moving = true
+                                val snapshot = runCatching { hostView[0]?.drawToBitmap()?.asImageBitmap() }.getOrNull()
+                                onMoveStartLatest.value(down.position, toRoot(change.position), snapshot)
+                            }
+                            if (moving) onMoveLatest.value(toRoot(change.position))
+                        }
+                        when {
+                            moving -> onMoveEndLatest.value()
+                            wasSelected -> onDeselectLatest.value()
+                        }
                     }
-                }
-            }
+                },
     ) {
         if (viewAlpha.value < 1f) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = 1f - viewAlpha.value }
-                    .clip(shape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = 1f - viewAlpha.value }
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
             )
         }
         if (viewBuilt) {
@@ -1299,10 +1558,11 @@ private fun LiveWidgetItem(
                         android.widget.FrameLayout(ctx)
                     }.also { hostView[0] = it }
                 },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = viewAlpha.value }
-                    .clip(shape),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = viewAlpha.value }
+                        .clip(shape),
                 // Compose leaves a released view inside its old holder; take it out so the next visit can
                 // put the kept view back (WidgetHostHolder only reuses a view without a parent).
                 onRelease = { view -> (view.parent as? ViewGroup)?.removeView(view) },
@@ -1310,16 +1570,17 @@ private fun LiveWidgetItem(
                     // Options go out only when the size changed (each one makes the provider render again).
                     val host = view as? AppWidgetHostView ?: return@AndroidView
                     WidgetHostHolder.applySize(host, widgetId, widthDp, heightDp)
-                }
+                },
             )
         }
         if (dimmed) {
             // While another widget is being customized a tap picks this one; it must not open the app behind it.
             // Drags still pass through, so the grid scrolls over it.
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(widget.key) { detectTapGestures { onSelectedLatest.value() } }
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(widget.key) { detectTapGestures { onSelectedLatest.value() } },
             )
         }
     }
@@ -1333,7 +1594,11 @@ private fun LiveWidgetItem(
  * items read it: each release recomposes the grid, not the whole screen.
  */
 @Composable
-private fun rememberStagedKeys(keys: List<String>, enabled: Boolean, isReady: (String) -> Boolean): State<Set<String>> {
+private fun rememberStagedKeys(
+    keys: List<String>,
+    enabled: Boolean,
+    isReady: (String) -> Boolean,
+): State<Set<String>> {
     val released = remember { mutableStateOf(keys.filter(isReady).toSet()) }
     LaunchedEffect(enabled, keys) {
         val ready = keys.filter { it !in released.value && isReady(it) }
@@ -1350,48 +1615,55 @@ private fun rememberStagedKeys(keys: List<String>, enabled: Boolean, isReady: (S
 
 /**
  * What follows the finger while a widget is held: a snapshot of the widget itself when it is a pinned
- * one, else its preview, at the size it will take on the grid.
+ * one, else its preview, at the size it will take on the grid. Positioned via [offsetProvider] in the
+ * layout phase so pointer movement does not recompose the ghost or screen.
  */
 @Composable
 private fun WidgetDragGhost(
     widget: WidgetInfo,
     snapshot: ImageBitmap?,
-    preview: Drawable?,
-    topLeft: Offset,
+    preview: ImageBitmap?,
+    offsetProvider: () -> IntOffset,
     widthDp: Int,
-    heightDp: Int
+    heightDp: Int,
 ) {
     Surface(
         shape = MaterialTheme.shapes.largeIncreased,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+        border = BorderStroke(VoidDimens.widgetOutlineWidth, MaterialTheme.colorScheme.primary),
         shadowElevation = VoidDimens.rowSpacing,
-        modifier = Modifier
-            .offset { IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()) }
-            .size(widthDp.dp, heightDp.dp)
-            .graphicsLayer {
-                alpha = GHOST_ALPHA
-                scaleX = GHOST_SCALE
-                scaleY = GHOST_SCALE
-            }
-            .zIndex(10f)
+        modifier =
+            Modifier
+                .offset { offsetProvider() }
+                .size(widthDp.dp, heightDp.dp)
+                .graphicsLayer {
+                    alpha = VoidAlpha.ghost
+                    scaleX = GHOST_SCALE
+                    scaleY = GHOST_SCALE
+                }.zIndex(10f),
     ) {
         if (snapshot != null) {
-            Image(bitmap = snapshot, contentDescription = widget.label, modifier = Modifier.fillMaxSize())
+            Image(
+                bitmap = snapshot,
+                contentDescription = widget.label,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
             Column(modifier = Modifier.padding(VoidDimens.rowSpacing)) {
                 WidgetPreviewThumb(
-                    drawable = preview,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
+                    bitmap = preview,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
                 )
                 Text(
                     text = widget.label,
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = VoidDimens.compactSpacing)
+                    modifier = Modifier.padding(top = VoidDimens.compactSpacing),
                 )
             }
         }
@@ -1409,135 +1681,182 @@ private fun WidgetPickerPanel(
     visible: Boolean,
     dragging: Boolean,
     isLoading: Boolean,
-    allWidgets: List<WidgetInfo>,
-    pinnedKeys: Set<String>,
-    loadPreview: suspend (WidgetInfo) -> Drawable?,
-    cachedPreview: (WidgetInfo) -> Drawable?,
+    allWidgets: ImmutableList<WidgetInfo>,
+    pinnedKeys: ImmutableSet<String>,
+    loadPreview: suspend (WidgetInfo) -> ImageBitmap?,
+    cachedPreview: (WidgetInfo) -> ImageBitmap?,
     ghostSizeFor: (WidgetInfo) -> Size,
     onDismiss: () -> Unit,
     onAdd: (WidgetInfo) -> Unit,
     onDragStart: (WidgetInfo, Offset, Size) -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
-    onDragCancel: () -> Unit
+    onDragCancel: () -> Unit,
 ) {
     NavigationBackHandler(
         state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
         isBackEnabled = visible && !dragging,
-        onBackCompleted = onDismiss
+        onBackCompleted = onDismiss,
     )
     var query by remember { mutableStateOf("") }
-    val groupedWidgets = remember(allWidgets, query) {
-        val needle = query.trim()
-        allWidgets
-            .filter { needle.isEmpty() || it.label.contains(needle, ignoreCase = true) || it.appName.contains(needle, ignoreCase = true) }
-            .groupBy { it.appName }
-            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
-    }
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible && !dragging,
             enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
         ) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.scrim.copy(alpha = 1f - VoidAlpha.coveredByPanel))
-                    .pointerInput(Unit) { detectTapGestures { onDismiss() } }
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 1f - VoidAlpha.coveredByPanel))
+                        .pointerInput(Unit) { detectTapGestures { onDismiss() } },
             )
         }
         AnimatedVisibility(
             visible = visible,
             modifier = Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>().stoppingAtOnePixel()) { it } +
-                fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
-            exit = slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>().stoppingAtOnePixel()) { it } +
-                fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+            enter =
+                slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>().stoppingAtOnePixel()) { it } +
+                    fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit =
+                slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>().stoppingAtOnePixel()) { it } +
+                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
         ) {
-            Surface(
-                shape = MaterialTheme.shapes.extraLargeIncreased.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.88f)
-                    .graphicsLayer { alpha = if (dragging) 0f else 1f }
+            WidgetPickerPanelContent(
+                dragging = dragging,
+                isLoading = isLoading,
+                query = query,
+                onQueryChange = { query = it },
+                allWidgets = allWidgets,
+                pinnedKeys = pinnedKeys,
+                loadPreview = loadPreview,
+                cachedPreview = cachedPreview,
+                ghostSizeFor = ghostSizeFor,
+                onAdd = onAdd,
+                onDragStart = onDragStart,
+                onDrag = onDrag,
+                onDragEnd = onDragEnd,
+                onDragCancel = onDragCancel,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun WidgetPickerPanelContent(
+    dragging: Boolean,
+    isLoading: Boolean,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    allWidgets: ImmutableList<WidgetInfo>,
+    pinnedKeys: ImmutableSet<String>,
+    loadPreview: suspend (WidgetInfo) -> ImageBitmap?,
+    cachedPreview: (WidgetInfo) -> ImageBitmap?,
+    ghostSizeFor: (WidgetInfo) -> Size,
+    onAdd: (WidgetInfo) -> Unit,
+    onDragStart: (WidgetInfo, Offset, Size) -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val groupedWidgets =
+        remember(allWidgets, query) {
+            val needle = query.trim()
+            allWidgets
+                .filter { widget ->
+                    needle.isEmpty() ||
+                        widget.label.contains(needle, ignoreCase = true) ||
+                        widget.appName.contains(needle, ignoreCase = true)
+                }.groupBy { it.appName }
+                .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+                .mapValues { (_, list) -> list.toImmutableList() }
+        }
+    Surface(
+        shape = MaterialTheme.shapes.extraLargeIncreased.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .fillMaxHeight(PICKER_SHEET_MAX_HEIGHT_FRACTION)
+                .graphicsLayer { alpha = if (dragging) 0f else 1f },
+    ) {
+        Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
             ) {
-                Column(modifier = Modifier.navigationBarsPadding().imePadding()) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(top = VoidDimens.rowSpacing + VoidDimens.compactSpacing)
-                            .size(width = 32.dp, height = 4.dp)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape)
-                    )
-                    Text(
-                        stringResource(R.string.widget_picker_title),
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .padding(start = VoidDimens.screenPadding, end = VoidDimens.screenPadding, top = VoidDimens.sectionSpacing)
-                            .semantics { heading() }
-                    )
-                    Text(
-                        stringResource(R.string.widget_picker_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = VoidDimens.screenPadding)
-                    )
-                    VoidSearchField(
-                        query = query,
-                        onQueryChange = { query = it },
-                        hint = stringResource(R.string.widget_search_hint),
-                        modifier = Modifier.padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.rowSpacing),
-                        clearDescription = stringResource(R.string.font_search_clear)
-                    )
-                    if (isLoading && allWidgets.isEmpty()) {
-                        Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                            LoadingIndicator()
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(bottom = VoidDimens.sectionSpacing)
+                BottomSheetDefaults.DragHandle()
+            }
+            Text(
+                stringResource(R.string.widget_picker_title),
+                style = MaterialTheme.typography.titleLargeEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier =
+                    Modifier
+                        .padding(start = VoidDimens.screenPadding, end = VoidDimens.screenPadding, top = VoidDimens.rowSpacing)
+                        .semantics { heading() },
+            )
+            Text(
+                stringResource(R.string.widget_picker_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = VoidDimens.screenPadding),
+            )
+            VoidSearchField(
+                query = query,
+                onQueryChange = onQueryChange,
+                hint = stringResource(R.string.widget_search_hint),
+                modifier = Modifier.padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.rowSpacing),
+                clearDescription = stringResource(R.string.font_search_clear),
+            )
+            if (isLoading && allWidgets.isEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    ContainedLoadingIndicator()
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = VoidDimens.sectionSpacing),
+                ) {
+                    groupedWidgets.forEach { (appName, widgets) ->
+                        item(
+                            key = "group_$appName",
+                            contentType = "widget_app_group",
                         ) {
-                            groupedWidgets.forEach { (appName, widgets) ->
-                                item(
-                                    key = "group_$appName",
-                                    contentType = "widget_app_group"
+                            Column(modifier = Modifier.fillMaxWidth().padding(vertical = VoidDimens.rowSpacing)) {
+                                Text(
+                                    text = appName,
+                                    style = MaterialTheme.typography.labelLargeEmphasized,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier =
+                                        Modifier
+                                            .padding(start = VoidDimens.screenPadding, bottom = VoidDimens.rowSpacing)
+                                            .semantics { heading() },
+                                )
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(VoidDimens.sectionSpacing - VoidDimens.compactSpacing),
+                                    contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding),
                                 ) {
-                                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = VoidDimens.rowSpacing)) {
-                                        Text(
-                                            text = appName,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier
-                                                .padding(start = VoidDimens.screenPadding, bottom = VoidDimens.rowSpacing)
-                                                .semantics { heading() }
+                                    items(
+                                        items = widgets,
+                                        key = { it.key },
+                                        contentType = { "widget_picker_card" },
+                                    ) { widget ->
+                                        WidgetPickerCard(
+                                            widget = widget,
+                                            pinned = widget.key in pinnedKeys,
+                                            loadPreview = loadPreview,
+                                            cachedPreview = cachedPreview,
+                                            ghostSize = { ghostSizeFor(widget) },
+                                            onAdd = { onAdd(widget) },
+                                            onDragStart = { pointer, ghost -> onDragStart(widget, pointer, ghost) },
+                                            onDrag = onDrag,
+                                            onDragEnd = onDragEnd,
+                                            onDragCancel = onDragCancel,
                                         )
-                                        LazyRow(
-                                            horizontalArrangement = Arrangement.spacedBy(VoidDimens.sectionSpacing - VoidDimens.compactSpacing),
-                                            contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding)
-                                        ) {
-                                            items(
-                                                items = widgets,
-                                                key = { it.key },
-                                                contentType = { "widget_picker_card" }
-                                            ) { widget ->
-                                                WidgetPickerCard(
-                                                    widget = widget,
-                                                    pinned = widget.key in pinnedKeys,
-                                                    loadPreview = loadPreview,
-                                                    cachedPreview = cachedPreview,
-                                                    ghostSize = { ghostSizeFor(widget) },
-                                                    onAdd = { onAdd(widget) },
-                                                    onDragStart = { pointer, ghost -> onDragStart(widget, pointer, ghost) },
-                                                    onDrag = onDrag,
-                                                    onDragEnd = onDragEnd,
-                                                    onDragCancel = onDragCancel
-                                                )
-                                            }
-                                        }
                                     }
                                 }
                             }
@@ -1553,19 +1872,21 @@ private fun WidgetPickerPanel(
 private fun WidgetPickerCard(
     widget: WidgetInfo,
     pinned: Boolean,
-    loadPreview: suspend (WidgetInfo) -> Drawable?,
-    cachedPreview: (WidgetInfo) -> Drawable?,
+    loadPreview: suspend (WidgetInfo) -> ImageBitmap?,
+    cachedPreview: (WidgetInfo) -> ImageBitmap?,
     ghostSize: () -> Size,
     onAdd: () -> Unit,
     onDragStart: (Offset, Size) -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
-    onDragCancel: () -> Unit
+    onDragCancel: () -> Unit,
 ) {
-    val cardWidth = WidgetLayoutHelper.previewCardWidthDp(
-        minWidthDp = widget.provider.minWidth,
-        minHeightDp = widget.provider.minHeight
-    )
+    val cardWidth =
+        WidgetLayoutHelper.previewCardWidthDp(
+            minWidthDp = widget.provider.minWidth,
+            minHeightDp = widget.provider.minHeight,
+            previewHeightDp = VoidDimens.widgetPreviewCardHeight.value.toInt(),
+        )
     val preview by produceState(cachedPreview(widget), widget.key) { value = loadPreview(widget) }
     // The card stays where it is during the drag (the panel only turns invisible), so these stay valid.
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -1575,48 +1896,50 @@ private fun WidgetPickerCard(
     val onDragCancelLatest = rememberUpdatedState(onDragCancel)
     val toRoot: (Offset) -> Offset = { local -> coordinates[0]?.localToRoot(local) ?: local }
     Column(
-        modifier = Modifier
-            .width(cardWidth.dp)
-            .onGloballyPositioned { coordinates[0] = it }
-            .clip(MaterialTheme.shapes.large)
-            .clickable(enabled = !pinned, onClick = onAdd)
-            .then(
-                if (pinned) {
-                    Modifier
-                } else {
-                    Modifier.pointerInput(widget.key) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = { start -> onDragStartLatest.value(toRoot(start), ghostSize()) },
-                            onDrag = { change, _ ->
-                                change.consume()
-                                onDragLatest.value(toRoot(change.position))
-                            },
-                            onDragEnd = { onDragEndLatest.value() },
-                            onDragCancel = { onDragCancelLatest.value() }
-                        )
-                    }
-                }
-            )
-            .padding(VoidDimens.compactSpacing)
+        modifier =
+            Modifier
+                .width(cardWidth.dp)
+                .onGloballyPositioned { coordinates[0] = it }
+                .clip(MaterialTheme.shapes.large)
+                .clickable(enabled = !pinned, onClick = onAdd)
+                .then(
+                    if (pinned) {
+                        Modifier
+                    } else {
+                        Modifier.pointerInput(widget.key) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = { start -> onDragStartLatest.value(toRoot(start), ghostSize()) },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    onDragLatest.value(toRoot(change.position))
+                                },
+                                onDragEnd = { onDragEndLatest.value() },
+                                onDragCancel = { onDragCancelLatest.value() },
+                            )
+                        }
+                    },
+                ).padding(VoidDimens.compactSpacing),
     ) {
         Box {
             WidgetPreviewThumb(
-                drawable = preview,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(96.dp)
+                bitmap = preview,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(VoidDimens.widgetPreviewCardHeight),
             )
             if (pinned) {
                 Icon(
                     Icons.Outlined.Check,
                     contentDescription = stringResource(R.string.widget_already_added),
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(VoidDimens.compactSpacing)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
-                        .padding(VoidDimens.compactSpacing / 2)
-                        .size(FilterChipDefaults.IconSize)
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(VoidDimens.compactSpacing)
+                            .background(MaterialTheme.colorScheme.primary, CircleShape)
+                            .padding(VoidDimens.compactSpacing / 2)
+                            .size(FilterChipDefaults.IconSize),
                 )
             }
         }
@@ -1626,32 +1949,53 @@ private fun WidgetPickerCard(
             color = if (pinned) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = VoidDimens.rowSpacing - VoidDimens.compactSpacing / 2)
+            modifier = Modifier.padding(top = VoidDimens.rowSpacing - VoidDimens.compactSpacing / 2),
         )
     }
 }
 
 @Composable
 private fun WidgetPreviewThumb(
-    drawable: Drawable?,
-    modifier: Modifier = Modifier
+    bitmap: ImageBitmap?,
+    modifier: Modifier = Modifier,
 ) {
-    val thumbModifier = modifier
-        .clip(MaterialTheme.shapes.medium)
-        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-    if (drawable == null) {
+    val thumbModifier =
+        modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+    if (bitmap == null) {
         Box(thumbModifier)
         return
     }
-    AndroidView(
-        factory = { ctx ->
-            ImageView(ctx).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                adjustViewBounds = true
-                setImageDrawable(drawable)
-            }
-        },
-        update = { imageView -> imageView.setImageDrawable(drawable) },
-        modifier = thumbModifier
+    Image(
+        bitmap = bitmap,
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = thumbModifier,
     )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun WidgetPickerPanelPreview() {
+    VoidAppTheme(dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            WidgetPickerPanelContent(
+                dragging = false,
+                isLoading = true,
+                query = "",
+                onQueryChange = {},
+                allWidgets = persistentListOf(),
+                pinnedKeys = persistentSetOf(),
+                loadPreview = { null },
+                cachedPreview = { null },
+                ghostSizeFor = { Size.Zero },
+                onAdd = {},
+                onDragStart = { _, _, _ -> },
+                onDrag = {},
+                onDragEnd = {},
+                onDragCancel = {},
+            )
+        }
+    }
 }

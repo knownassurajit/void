@@ -7,16 +7,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -28,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.NotificationGroup
@@ -41,47 +49,83 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSectionDiv
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.panelTitlePadding
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.rememberNotificationAccess
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.screenBackSwipe
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 
 @Composable
 fun NotificationsScreen(
     notifications: List<NotificationGroup> = emptyList(),
-    onBack: () -> Unit
+    onBack: () -> Unit,
 ) {
     val hasAccess = rememberNotificationAccess()
+    val immutableNotifications = remember(notifications) { notifications.toImmutableList() }
+    NotificationsContent(
+        notifications = immutableNotifications,
+        hasAccess = hasAccess,
+        onDismissPackage = NotificationService::dismissNotificationsForPackage,
+        onDismissAll = NotificationService::dismissAll,
+        onBack = onBack,
+    )
+}
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun NotificationsContent(
+    notifications: ImmutableList<NotificationGroup>,
+    hasAccess: Boolean,
+    onDismissPackage: (String) -> Unit,
+    onDismissAll: () -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = LocalFixedStatusBarHeight.current)
-            .navigationBarsPadding()
-            .screenBackSwipe(onBack)
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(top = LocalFixedStatusBarHeight.current)
+                .navigationBarsPadding()
+                .screenBackSwipe(onBack),
     ) {
         VoidPanelTitle(
             text = stringResource(R.string.notifications),
-            modifier = Modifier.panelTitlePadding()
+            modifier = Modifier.panelTitlePadding(),
         )
         VoidSectionDivider(modifier = Modifier.padding(horizontal = VoidDimens.screenPadding))
 
-        val contentModifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
+        val contentModifier =
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
         when {
             !hasAccess -> NotificationAccessPrompt(modifier = contentModifier)
             notifications.isEmpty() -> PanelMessage(body = stringResource(R.string.no_notifications), modifier = contentModifier)
             else -> {
-                NotificationList(notifications = notifications, modifier = contentModifier)
+                NotificationList(
+                    notifications = notifications,
+                    onDismissPackage = onDismissPackage,
+                    modifier = contentModifier,
+                )
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = VoidDimens.rowSpacing),
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = VoidDimens.rowSpacing),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    TextButton(
-                        onClick = { NotificationService.dismissAll() },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+                    FilledTonalButton(
+                        onClick = onDismissAll,
+                        shapes = ButtonDefaults.shapes(),
                     ) {
-                        Text(text = stringResource(R.string.clear_all), style = MaterialTheme.typography.labelLarge)
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteSweep,
+                            contentDescription = null,
+                            modifier = Modifier.size(ButtonDefaults.IconSize),
+                        )
+                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                        Text(text = stringResource(R.string.clear_all))
                     }
                 }
             }
@@ -90,22 +134,26 @@ fun NotificationsScreen(
 }
 
 @Composable
-private fun NotificationList(notifications: List<NotificationGroup>, modifier: Modifier = Modifier) {
+private fun NotificationList(
+    notifications: ImmutableList<NotificationGroup>,
+    onDismissPackage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val dismissLabel = stringResource(R.string.dismiss)
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.rowSpacing),
-        verticalArrangement = Arrangement.spacedBy(VoidDimens.cardGap)
+        verticalArrangement = Arrangement.spacedBy(VoidDimens.cardGap),
     ) {
         items(
             items = notifications,
             key = { it.groupKey },
-            contentType = { "notification_group" }
+            contentType = { "notification_group" },
         ) { group ->
             DismissibleCard(
                 dismissLabel = dismissLabel,
-                onDismiss = { NotificationService.dismissNotificationsForPackage(group.packageName) },
-                modifier = Modifier.animateItem()
+                onDismiss = { onDismissPackage(group.packageName) },
+                modifier = Modifier.animateItem(),
             ) {
                 NotificationGroupCard(group)
             }
@@ -130,7 +178,7 @@ private fun NotificationGroupCard(group: NotificationGroup) {
         count = group.childCount,
         time = relativeTime,
         expanded = showAll,
-        onToggle = if (expandable) ({ expanded = !expanded }) else null
+        onToggle = if (expandable) ({ expanded = !expanded }) else null,
     ) {
         val visible = if (showAll) lines else lines.take(1)
         val bodyLines = if (showAll || !expandable) EXPANDED_BODY_LINES else COLLAPSED_BODY_LINES
@@ -139,7 +187,10 @@ private fun NotificationGroupCard(group: NotificationGroup) {
 }
 
 @Composable
-private fun NotificationLineText(line: NotificationLine, bodyLines: Int) {
+private fun NotificationLineText(
+    line: NotificationLine,
+    bodyLines: Int,
+) {
     Column {
         if (line.title.isNotBlank()) {
             Text(
@@ -147,7 +198,7 @@ private fun NotificationLineText(line: NotificationLine, bodyLines: Int) {
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
         if (line.text.isNotBlank()) {
@@ -156,7 +207,7 @@ private fun NotificationLineText(line: NotificationLine, bodyLines: Int) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = bodyLines,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -164,13 +215,16 @@ private fun NotificationLineText(line: NotificationLine, bodyLines: Int) {
 
 /** The title and text a notification shows, read once from its extras. */
 @Immutable
-private data class NotificationLine(val title: String, val text: String) {
+private data class NotificationLine(
+    val title: String,
+    val text: String,
+) {
     companion object {
         fun of(sbn: StatusBarNotification): NotificationLine {
             val extras = sbn.notification.extras
             return NotificationLine(
                 title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty(),
-                text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+                text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty(),
             )
         }
     }
@@ -178,12 +232,45 @@ private data class NotificationLine(val title: String, val text: String) {
 
 /** "5 min. ago"-style time of a notification, in the device's language. */
 internal fun relativeTimeOf(timestamp: Long): String =
-    DateUtils.getRelativeTimeSpanString(
-        timestamp,
-        System.currentTimeMillis(),
-        DateUtils.MINUTE_IN_MILLIS,
-        DateUtils.FORMAT_ABBREV_RELATIVE
-    ).toString()
+    DateUtils
+        .getRelativeTimeSpanString(
+            timestamp,
+            System.currentTimeMillis(),
+            DateUtils.MINUTE_IN_MILLIS,
+            DateUtils.FORMAT_ABBREV_RELATIVE,
+        ).toString()
 
 private const val COLLAPSED_BODY_LINES = 2
 private const val EXPANDED_BODY_LINES = 4
+
+@Preview(showBackground = true)
+@Composable
+private fun NotificationsContentEmptyPreview() {
+    VoidAppTheme(dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            NotificationsContent(
+                notifications = persistentListOf(),
+                hasAccess = true,
+                onDismissPackage = {},
+                onDismissAll = {},
+                onBack = {},
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun NotificationsContentAccessPromptPreview() {
+    VoidAppTheme(dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            NotificationsContent(
+                notifications = persistentListOf(),
+                hasAccess = false,
+                onDismissPackage = {},
+                onDismissAll = {},
+                onBack = {},
+            )
+        }
+    }
+}

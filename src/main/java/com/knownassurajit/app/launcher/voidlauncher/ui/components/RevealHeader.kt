@@ -6,9 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,7 +33,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.unit.dp
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAlpha
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 import kotlinx.coroutines.flow.first
 
 /**
@@ -42,24 +43,35 @@ import kotlinx.coroutines.flow.first
  */
 object HeaderRevealMath {
     /** [offset] kept between hidden (0) and fully shown ([height]). */
-    fun clamp(offset: Float, height: Float): Float = offset.coerceIn(0f, height.coerceAtLeast(0f))
+    fun clamp(
+        offset: Float,
+        height: Float,
+    ): Float = offset.coerceIn(0f, height.coerceAtLeast(0f))
 
     /** The share of the header that is out, 0 (hidden) to 1 (fully shown); 0 while the height is still unknown. */
-    fun fraction(offset: Float, height: Float): Float =
-        if (height <= 0f) 0f else (offset / height).coerceIn(0f, 1f)
+    fun fraction(
+        offset: Float,
+        height: Float,
+    ): Float = if (height <= 0f) 0f else (offset / height).coerceIn(0f, 1f)
 
     /**
      * Where a release settles. A fling decides on its own: moving down at [flingVelocity] or faster
      * opens the header, moving up that fast closes it. A slower release keeps it open when at least
      * half of it is out, and closes it otherwise. [velocity] is the finger's, positive downward, in px/s.
      */
-    fun settleTarget(offset: Float, height: Float, velocity: Float, flingVelocity: Float): Float = when {
-        height <= 0f -> 0f
-        velocity >= flingVelocity -> height
-        velocity <= -flingVelocity -> 0f
-        offset >= height / 2f -> height
-        else -> 0f
-    }
+    fun settleTarget(
+        offset: Float,
+        height: Float,
+        velocity: Float,
+        flingVelocity: Float,
+    ): Float =
+        when {
+            height <= 0f -> 0f
+            velocity >= flingVelocity -> height
+            velocity <= -flingVelocity -> 0f
+            offset >= height / 2f -> height
+            else -> 0f
+        }
 }
 
 /**
@@ -95,7 +107,11 @@ class RevealHeaderState {
         return applied
     }
 
-    private suspend fun animateTo(target: Float, spec: AnimationSpec<Float>, velocity: Float = 0f) {
+    private suspend fun animateTo(
+        target: Float,
+        spec: AnimationSpec<Float>,
+        velocity: Float = 0f,
+    ) {
         // Already resting at hidden or fully shown: a fling that points further out would only spring against the clamp.
         if (target == offsetPx && (velocity == 0f || target <= 0f || target >= heightPx)) return
         animate(initialValue = offsetPx, targetValue = target, initialVelocity = velocity, animationSpec = spec) { value, _ ->
@@ -113,7 +129,11 @@ class RevealHeaderState {
     suspend fun hide(spec: AnimationSpec<Float>) = animateTo(0f, spec)
 
     /** Springs to where a release at [velocity] (the finger's, px/s, positive downward) belongs; see [HeaderRevealMath.settleTarget]. */
-    suspend fun settle(velocity: Float, flingVelocity: Float, spec: AnimationSpec<Float>) {
+    suspend fun settle(
+        velocity: Float,
+        flingVelocity: Float,
+        spec: AnimationSpec<Float>,
+    ) {
         animateTo(HeaderRevealMath.settleTarget(offsetPx, heightPx, velocity, flingVelocity), spec, velocity)
     }
 }
@@ -131,12 +151,15 @@ class RevealHeaderConnection(
     private val state: RevealHeaderState,
     private val flingVelocityPx: Float,
     private val settleSpec: () -> AnimationSpec<Float>,
-    private val isEnabled: () -> Boolean
+    private val isEnabled: () -> Boolean,
 ) : NestedScrollConnection {
     private var releaseVelocity = 0f
     private var moved = false
 
-    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+    override fun onPreScroll(
+        available: Offset,
+        source: NestedScrollSource,
+    ): Offset {
         if (isEnabled() && available.y < 0f && !state.isHidden) {
             state.dragBy(available.y)
             moved = true
@@ -149,7 +172,10 @@ class RevealHeaderConnection(
         return Velocity.Zero
     }
 
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+    override suspend fun onPostFling(
+        consumed: Velocity,
+        available: Velocity,
+    ): Velocity {
         val velocity = releaseVelocity
         releaseVelocity = 0f
         val settle = moved
@@ -164,13 +190,14 @@ class RevealHeaderConnection(
  * moved by [RevealHeaderState.offsetPx] in the layer, so showing it never re-lays out what is under
  * it. It is invisible while hidden, which also covers the frames before it has been measured.
  */
-fun Modifier.revealHeader(state: RevealHeaderState): Modifier = this
-    .onSizeChanged { state.onMeasured(it.height.toFloat()) }
-    .graphicsLayer {
-        // Nothing is drawn while it is hidden, so not even its shadow shows at the top edge.
-        alpha = if (state.offsetPx > 0f) 1f else 0f
-        translationY = state.offsetPx - state.heightPx
-    }
+fun Modifier.revealHeader(state: RevealHeaderState): Modifier =
+    this
+        .onSizeChanged { state.onMeasured(it.height.toFloat()) }
+        .graphicsLayer {
+            // Nothing is drawn while it is hidden, so not even its shadow shows at the top edge.
+            alpha = if (state.offsetPx > 0f) 1f else 0f
+            translationY = state.offsetPx - state.heightPx
+        }
 
 /**
  * Lets the user push an open header back up by dragging it, like a sheet; it springs to open or shut
@@ -181,12 +208,13 @@ fun Modifier.revealHeaderDrag(
     state: RevealHeaderState,
     dragState: DraggableState,
     flingVelocityPx: Float,
-    settleSpec: AnimationSpec<Float>
-): Modifier = draggable(
-    state = dragState,
-    orientation = Orientation.Vertical,
-    onDragStopped = { velocity -> state.settle(velocity, flingVelocityPx, settleSpec) }
-)
+    settleSpec: AnimationSpec<Float>,
+): Modifier =
+    draggable(
+        state = dragState,
+        orientation = Orientation.Vertical,
+        onDragStopped = { velocity -> state.settle(velocity, flingVelocityPx, settleSpec) },
+    )
 
 /**
  * The strip along the top of the screen that opens the header: drag down on it and the header
@@ -202,40 +230,38 @@ fun RevealPullZone(
     flingVelocityPx: Float,
     settleSpec: AnimationSpec<Float>,
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val dragState = rememberDraggableState { delta -> state.dragBy(delta) }
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(PULL_ZONE_HEIGHT)
-            .draggable(
-                state = dragState,
-                orientation = Orientation.Vertical,
-                onDragStopped = { velocity -> state.settle(velocity, flingVelocityPx, settleSpec) }
-            )
-            // No ripple across the whole strip: the header moving is the feedback.
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClickLabel = description,
-                role = Role.Button,
-                onClick = onToggle
-            )
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(VoidDimens.revealPullZoneHeight)
+                .draggable(
+                    state = dragState,
+                    orientation = Orientation.Vertical,
+                    onDragStopped = { velocity -> state.settle(velocity, flingVelocityPx, settleSpec) },
+                )
+                // No ripple across the whole strip: the header moving is the feedback.
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = description,
+                    role = Role.Button,
+                    onClick = onToggle,
+                ).semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier
-                .graphicsLayer { alpha = 1f - state.fraction }
-                .size(width = HANDLE_BAR_WIDTH, height = HANDLE_BAR_HEIGHT)
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = HANDLE_ALPHA), CircleShape)
+            modifier =
+                Modifier
+                    .graphicsLayer { alpha = 1f - state.fraction }
+                    .size(width = VoidDimens.revealHandleWidth, height = VoidDimens.dragHandleHeight)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = VoidAlpha.muted), CircleShape),
         )
     }
 }
 
 /** Height of [RevealPullZone]: a comfortable target (Material's 48 dp minus the status bar's own margin). */
-val PULL_ZONE_HEIGHT = 40.dp
-private val HANDLE_BAR_WIDTH = 40.dp
-private val HANDLE_BAR_HEIGHT = 4.dp
-private const val HANDLE_ALPHA = 0.6f
+val PULL_ZONE_HEIGHT = VoidDimens.revealPullZoneHeight
