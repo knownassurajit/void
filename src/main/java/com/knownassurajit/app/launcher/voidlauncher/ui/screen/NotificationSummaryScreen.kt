@@ -126,31 +126,30 @@ class NotificationSummaryViewModel internal constructor(
                 }.debounce(debounceMs)
                 .collectLatest { groups ->
                     val currentGeneration: Long
-                    val visibleGroups: List<NotificationGroup>
+                    val sortedGroups: List<NotificationGroup>
+                    val loadingBatch: ImmutableList<AppNotificationSummary>
                     dismissMutex.withLock {
                         generation += 1L
                         currentGeneration = generation
-                        visibleGroups = filterSuppressedGroupsLocked(groups)
+                        val visibleGroups = filterSuppressedGroupsLocked(groups)
+                        if (visibleGroups.isEmpty()) {
+                            _summaries.value = persistentListOf()
+                            return@collectLatest
+                        }
+                        sortedGroups = visibleGroups.sortedByDescending { it.latestTimestamp }
+                        loadingBatch =
+                            sortedGroups
+                                .map { group ->
+                                    AppNotificationSummary(
+                                        packageName = group.packageName,
+                                        appLabel = group.appLabel,
+                                        notifications = group.notifications,
+                                        latestTimestamp = group.latestTimestamp,
+                                        isLoading = true,
+                                    )
+                                }.toImmutableList()
+                        _summaries.value = loadingBatch
                     }
-
-                    if (visibleGroups.isEmpty()) {
-                        _summaries.value = persistentListOf()
-                        return@collectLatest
-                    }
-
-                    val sortedGroups = visibleGroups.sortedByDescending { it.latestTimestamp }
-                    val loadingBatch =
-                        sortedGroups
-                            .map { group ->
-                                AppNotificationSummary(
-                                    packageName = group.packageName,
-                                    appLabel = group.appLabel,
-                                    notifications = group.notifications,
-                                    latestTimestamp = group.latestTimestamp,
-                                    isLoading = true,
-                                )
-                            }.toImmutableList()
-                    _summaries.value = loadingBatch
 
                     val completedBatch =
                         withContext(computeDispatcher) {
@@ -171,18 +170,19 @@ class NotificationSummaryViewModel internal constructor(
                             }
                         }
 
-                    val finalBatch =
-                        dismissMutex.withLock {
-                            if (currentGeneration != generation) return@collectLatest
+                    dismissMutex.withLock {
+                        if (currentGeneration != generation) return@collectLatest
+                        val finalBatch =
                             sortedGroups
                                 .zip(completedBatch)
                                 .filter { (group, summary) ->
+                                    if (!latestGroupSnapshots.containsKey(summary.packageName)) return@filter false
                                     val snapshot = dismissedSnapshots[summary.packageName] ?: return@filter true
                                     hasNewNotificationActivity(summary.latestTimestamp, groupKeyExtractor(group), snapshot)
                                 }.map { (_, summary) -> summary }
                                 .toImmutableList()
-                        }
-                    _summaries.value = finalBatch
+                        _summaries.value = finalBatch
+                    }
                 }
         }
     }

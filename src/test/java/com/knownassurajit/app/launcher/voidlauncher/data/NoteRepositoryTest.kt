@@ -256,4 +256,33 @@ class NoteRepositoryTest {
             assertEquals(20, finalNotes.map { it.id }.toSet().size)
             assertEquals(20, finalNotes.map { it.text }.toSet().size)
         }
+
+    @Test
+    fun concurrentMixedSyncAndAsync_isSerializedWithZeroLostUpdates() =
+        runTest {
+            val prefs = FakeSharedPreferences()
+            val store =
+                NoteStore(
+                    prefs = prefs,
+                    ioDispatcher = Dispatchers.Default,
+                    logWarn = {},
+                )
+            val repo = NoteRepository(store)
+
+            val jobs =
+                (1..20).map { index ->
+                    async(Dispatchers.Default) {
+                        if (index % 2 == 0) {
+                            repo.addNoteAsync("Async #$index")
+                        } else {
+                            repo.addNote("Sync #$index")
+                        }
+                    }
+                }
+            jobs.awaitAll()
+
+            val finalNotes = repo.getAllNotes()
+            assertEquals(20, finalNotes.size)
+            assertEquals(20, finalNotes.map { it.id }.toSet().size)
+        }
 }

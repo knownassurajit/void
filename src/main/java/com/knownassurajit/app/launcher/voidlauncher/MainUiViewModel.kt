@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.util.Log
 import android.view.Gravity
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
@@ -293,7 +294,8 @@ class MainUiViewModel(
                 IntentFilter(Intent.ACTION_BATTERY_CHANGED),
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "battery_receiver_register_failed reason=${e.javaClass.simpleName}")
         }
 
         // Register system time/timezone/date change receiver
@@ -310,7 +312,8 @@ class MainUiViewModel(
                 timeFilter,
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "time_receiver_register_failed reason=${e.javaClass.simpleName}")
         }
 
         // Observe pref changes — skip duplicate emission of initial value
@@ -390,16 +393,19 @@ class MainUiViewModel(
     override fun onCleared() {
         try {
             appContext.unregisterReceiver(batteryReceiver)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "battery_receiver_unregister_failed reason=${e.javaClass.simpleName}")
         }
         try {
             appContext.unregisterReceiver(timeChangeReceiver)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "time_receiver_unregister_failed reason=${e.javaClass.simpleName}")
         }
         super.onCleared()
     }
 
     internal companion object {
+        private const val TAG = "MainUiViewModel"
         private const val SCREEN_TIME_POLL_INTERVAL_MS = 60_000L
 
         private val timeFormat12 = DateTimeFormatter.ofPattern("h:mm a")

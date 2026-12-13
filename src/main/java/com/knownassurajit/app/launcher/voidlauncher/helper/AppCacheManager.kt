@@ -161,29 +161,22 @@ object AppCacheManager {
         currentTimeMillisProvider = { System.currentTimeMillis() }
     }
 
-    internal suspend fun initializeFromDir(
+    internal suspend fun initializeFromDirWith(
         filesDir: File,
-        sdkInt: Int = Build.VERSION.SDK_INT,
-        resolveUser: (String) -> UserHandle,
         onLogWarn: (String) -> Unit = { msg -> Log.w(TAG, msg) },
+        onEntriesLoaded: suspend (List<CachedAppEntry>) -> Boolean,
         onSyncFallback: suspend () -> Unit,
-    ): Boolean {
-        var loadedFromCache = false
+    ): Boolean =
         withContext(Dispatchers.IO) {
             syncMutex.withLock {
+                var loadedFromCache = false
                 val cacheFile = File(filesDir, CACHE_FILE_NAME)
                 if (cacheFile.exists()) {
                     try {
                         val jsonStr = cacheFile.readText()
                         if (jsonStr.isNotBlank()) {
                             val entries = decodeEntries(jsonStr)
-                            val userCache = HashMap<String, UserHandle>()
-                            val list =
-                                entriesToModels(entries, sdkInt) { userStr ->
-                                    userCache.getOrPut(userStr) { resolveUser(userStr) }
-                                }
-                            if (list.isNotEmpty()) {
-                                _appCacheFlow.value = list
+                            if (onEntriesLoaded(entries)) {
                                 val ageMs = currentTimeMillisProvider() - cacheFile.lastModified()
                                 if (ageMs in 0 until DEFAULT_MIN_INTERVAL_MS && !dirty) {
                                     lastSyncedElapsedMs = elapsedTimeProvider()
@@ -197,20 +190,45 @@ object AppCacheManager {
                         onLogWarn("cache_init_failed reason=${e.javaClass.simpleName}")
                     }
                 }
+                if (!loadedFromCache) {
+                    onSyncFallback()
+                }
+                loadedFromCache
             }
         }
-        if (!loadedFromCache) {
-            onSyncFallback()
-        }
-        return loadedFromCache
-    }
+
+    internal suspend fun initializeFromDir(
+        filesDir: File,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        resolveUser: (String) -> UserHandle,
+        onLogWarn: (String) -> Unit = { msg -> Log.w(TAG, msg) },
+        onSyncFallback: suspend () -> Unit,
+    ): Boolean =
+        initializeFromDirWith(
+            filesDir = filesDir,
+            onLogWarn = onLogWarn,
+            onEntriesLoaded = { entries ->
+                val userCache = HashMap<String, UserHandle>()
+                val list =
+                    entriesToModels(entries, sdkInt) { userStr ->
+                        userCache.getOrPut(userStr) { resolveUser(userStr) }
+                    }
+                if (list.isNotEmpty()) {
+                    _appCacheFlow.value = list
+                    true
+                } else {
+                    false
+                }
+            },
+            onSyncFallback = onSyncFallback,
+        )
 
     suspend fun initializeCache(context: Context) {
         val appContext = context.applicationContext ?: context
         initializeFromDir(
             filesDir = appContext.filesDir,
             resolveUser = { userStr -> getUserHandleFromString(appContext, userStr) },
-            onSyncFallback = { syncCache(appContext) },
+            onSyncFallback = { syncLocked(appContext) },
         )
     }
 
@@ -218,46 +236,57 @@ object AppCacheManager {
         minIntervalMs: Long = DEFAULT_MIN_INTERVAL_MS,
         force: Boolean = false,
         onSync: suspend () -> Unit,
-    ): Boolean {
-        if (!shouldSync(elapsedTimeProvider(), minIntervalMs, force)) return false
-        onSync()
-        return true
-    }
+    ): Boolean =
+        withContext(Dispatchers.IO) {
+            syncMutex.withLock {
+                if (!shouldSync(elapsedTimeProvider(), minIntervalMs, force)) {
+                    return@withLock false
+                }
+                onSync()
+                true
+            }
+        }
 
     suspend fun syncIfNeeded(
         context: Context,
         minIntervalMs: Long = DEFAULT_MIN_INTERVAL_MS,
         force: Boolean = false,
     ) {
+        val appContext = context.applicationContext ?: context
         syncIfNeededWith(minIntervalMs, force) {
-            syncCache(context)
+            syncLocked(appContext)
         }
     }
 
-    suspend fun syncCache(context: Context) =
+    suspend fun syncCache(context: Context) {
+        val appContext = context.applicationContext ?: context
         withContext(Dispatchers.IO) {
-            val appContext = context.applicationContext ?: context
             syncMutex.withLock {
-                try {
-                    val prefs = Prefs.get(appContext)
-                    val freshApps: List<AppModel> =
-                        getAppsList(
-                            appContext,
-                            prefs,
-                            includeRegularApps = true,
-                            includeHiddenApps = false,
-                        )
-                    _appCacheFlow.value = freshApps
-                    lastSyncedElapsedMs = elapsedTimeProvider()
-                    dirty = false
-
-                    val payload = encodeEntries(modelsToEntries(freshApps))
-                    writeCacheFileAtomically(appContext.filesDir, payload)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "cache_sync_failed reason=${e.javaClass.simpleName}")
-                }
+                syncLocked(appContext)
             }
         }
+    }
+
+    private suspend fun syncLocked(appContext: Context) {
+        try {
+            val prefs = Prefs.get(appContext)
+            val freshApps: List<AppModel> =
+                getAppsList(
+                    appContext,
+                    prefs,
+                    includeRegularApps = true,
+                    includeHiddenApps = false,
+                )
+            _appCacheFlow.value = freshApps
+            lastSyncedElapsedMs = elapsedTimeProvider()
+            dirty = false
+
+            val payload = encodeEntries(modelsToEntries(freshApps))
+            writeCacheFileAtomically(appContext.filesDir, payload)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "cache_sync_failed reason=${e.javaClass.simpleName}")
+        }
+    }
 }

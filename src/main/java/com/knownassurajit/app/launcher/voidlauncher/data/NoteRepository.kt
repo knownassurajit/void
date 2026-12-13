@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -26,7 +27,6 @@ internal class NoteStore(
     private val logWarn: (String) -> Unit = { message -> Log.w(TAG, message) },
 ) {
     private val mutex = Mutex()
-    private val stateLock = Any()
 
     @Volatile
     private var cachedNotes: List<NoteItem>? = null
@@ -140,53 +140,77 @@ internal class NoteStore(
             }
         }
 
-    fun getAllNotesSync(): List<NoteItem> = readOrLoadSortedLocked()
+    fun getAllNotesSync(): List<NoteItem> =
+        runBlocking {
+            mutex.withLock {
+                readOrLoadSortedLocked()
+            }
+        }
 
-    fun addNoteSync(text: String): NoteItem {
-        val current = readOrLoadSortedLocked().toMutableList()
-        val highestPriority = current.maxOfOrNull { it.priority } ?: 0
-        val now = System.currentTimeMillis()
-        val existingMaxId = current.maxOfOrNull { it.id } ?: 0L
-        val noteId = if (current.any { it.id == now }) maxOf(now, existingMaxId) + 1L else now
-        val note =
-            NoteItem(
-                id = noteId,
-                text = text,
-                priority = highestPriority + 1,
-                createdAt = now,
-            )
-        current.add(note)
-        saveAndSortLocked(current)
-        return note
-    }
+    fun addNoteSync(text: String): NoteItem =
+        runBlocking {
+            mutex.withLock {
+                val current = readOrLoadSortedLocked().toMutableList()
+                val highestPriority = current.maxOfOrNull { it.priority } ?: 0
+                val now = System.currentTimeMillis()
+                val existingMaxId = current.maxOfOrNull { it.id } ?: 0L
+                val noteId = if (current.any { it.id == now }) maxOf(now, existingMaxId) + 1L else now
+                val note =
+                    NoteItem(
+                        id = noteId,
+                        text = text,
+                        priority = highestPriority + 1,
+                        createdAt = now,
+                    )
+                current.add(note)
+                saveAndSortLocked(current)
+                note
+            }
+        }
 
     fun toggleCompleteSync(id: Long) {
-        val current = readOrLoadSortedLocked().toMutableList()
-        val index = current.indexOfFirst { it.id == id }
-        if (index != -1) {
-            current[index] = current[index].copy(isCompleted = !current[index].isCompleted)
-            saveAndSortLocked(current)
+        runBlocking {
+            mutex.withLock {
+                val current = readOrLoadSortedLocked().toMutableList()
+                val index = current.indexOfFirst { it.id == id }
+                if (index != -1) {
+                    current[index] = current[index].copy(isCompleted = !current[index].isCompleted)
+                    saveAndSortLocked(current)
+                }
+            }
         }
     }
 
     fun toggleStarredSync(id: Long) {
-        val current = readOrLoadSortedLocked().toMutableList()
-        val index = current.indexOfFirst { it.id == id }
-        if (index != -1) {
-            current[index] = current[index].copy(isStarred = !current[index].isStarred)
-            saveAndSortLocked(current)
+        runBlocking {
+            mutex.withLock {
+                val current = readOrLoadSortedLocked().toMutableList()
+                val index = current.indexOfFirst { it.id == id }
+                if (index != -1) {
+                    current[index] = current[index].copy(isStarred = !current[index].isStarred)
+                    saveAndSortLocked(current)
+                }
+            }
         }
     }
 
     fun restoreNoteSync(note: NoteItem) {
-        val current = readOrLoadSortedLocked().filterNot { it.id == note.id } + note
-        saveAndSortLocked(current)
+        runBlocking {
+            mutex.withLock {
+                val current = readOrLoadSortedLocked().filterNot { it.id == note.id } + note
+                saveAndSortLocked(current)
+            }
+        }
     }
 
     fun deleteNoteSync(id: Long) {
-        val current = readOrLoadSortedLocked().toMutableList()
-        if (current.removeAll { it.id == id }) {
-            saveAndSortLocked(current)
+        runBlocking {
+            mutex.withLock {
+                val current = readOrLoadSortedLocked().toMutableList()
+                if (current.removeAll { it.id == id }) {
+                    saveAndSortLocked(current)
+                }
+            }
         }
     }
 
@@ -194,11 +218,15 @@ internal class NoteStore(
         id: Long,
         newText: String,
     ) {
-        val current = readOrLoadSortedLocked().toMutableList()
-        val index = current.indexOfFirst { it.id == id }
-        if (index != -1) {
-            current[index] = current[index].copy(text = newText)
-            saveAndSortLocked(current)
+        runBlocking {
+            mutex.withLock {
+                val current = readOrLoadSortedLocked().toMutableList()
+                val index = current.indexOfFirst { it.id == id }
+                if (index != -1) {
+                    current[index] = current[index].copy(text = newText)
+                    saveAndSortLocked(current)
+                }
+            }
         }
     }
 
@@ -206,32 +234,29 @@ internal class NoteStore(
         id: Long,
         triggerTime: Long?,
     ) {
-        val current = readOrLoadSortedLocked().toMutableList()
-        val index = current.indexOfFirst { it.id == id }
-        if (index != -1) {
-            current[index] = current[index].copy(reminderTime = triggerTime)
-            saveAndSortLocked(current)
+        runBlocking {
+            mutex.withLock {
+                val current = readOrLoadSortedLocked().toMutableList()
+                val index = current.indexOfFirst { it.id == id }
+                if (index != -1) {
+                    current[index] = current[index].copy(reminderTime = triggerTime)
+                    saveAndSortLocked(current)
+                }
+            }
         }
     }
 
     private fun readOrLoadSortedLocked(): List<NoteItem> {
-        synchronized(stateLock) {
-            cachedNotes?.let { return it }
-        }
+        cachedNotes?.let { return it }
         val rawJson = prefs.getString(KEY_NOTES, "[]") ?: "[]"
-        val parsed = sortNotes(parseNotes(rawJson))
-        synchronized(stateLock) {
-            return cachedNotes ?: parsed.also { cachedNotes = it }
-        }
+        return sortNotes(parseNotes(rawJson)).also { cachedNotes = it }
     }
 
     private fun saveAndSortLocked(notes: List<NoteItem>): List<NoteItem> {
         val sorted = sortNotes(notes)
         val encoded = serializeNotes(sorted)
-        synchronized(stateLock) {
-            cachedNotes = sorted
-            prefs.edit().putString(KEY_NOTES, encoded).apply()
-        }
+        cachedNotes = sorted
+        prefs.edit().putString(KEY_NOTES, encoded).apply()
         return sorted
     }
 

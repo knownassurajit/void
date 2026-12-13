@@ -73,6 +73,7 @@ import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
+import com.knownassurajit.app.launcher.voidlauncher.helper.FeatureAvailability
 import com.knownassurajit.app.launcher.voidlauncher.helper.PrivateSpaceHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.ScreenTimeMath
 import com.knownassurajit.app.launcher.voidlauncher.helper.ToggleOutcome
@@ -120,7 +121,8 @@ fun AppDrawerScreen(
     var hasPrivateSpace by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
 
-    val privateSpaceActive = PrivateSpaceHelper.isEnabled(context, prefs)
+    val privateSpaceAvailable = remember(context) { FeatureAvailability.isPrivateSpaceAvailable(context) }
+    val privateSpaceActive = privateSpaceAvailable && drawerPrefs.privateSpaceEnabled
     var refreshJob by remember { mutableStateOf<Job?>(null) }
     var toggleJob by remember { mutableStateOf<Job?>(null) }
 

@@ -250,6 +250,78 @@ class NotificationSummaryViewModelTest {
         }
 
     @Test
+    fun dismissApp_whenUpstreamDropsPackageDuringDebounceWhileBatchInFlight_neverResurrectsDismissedPackage() =
+        runTest(mainDispatcher) {
+            val flow =
+                MutableStateFlow(
+                    listOf(
+                        group("com.pkg.a", "App A", timestamp = 1_000L),
+                        group("com.pkg.b", "App B", timestamp = 900L),
+                    ),
+                )
+            val gate = CompletableDeferred<Unit>()
+            val workerExecutor =
+                Executors.newSingleThreadExecutor { runnable ->
+                    Thread(runnable, "summary-debounce-gate-thread")
+                }
+            val workerDispatcher = workerExecutor.asCoroutineDispatcher()
+            try {
+                val vm =
+                    NotificationSummaryViewModel(
+                        application = Application(),
+                        notificationsFlow = flow,
+                        summarizer = LocalNotificationSummarizer(),
+                        dismissPackageAction = { pkg ->
+                            // Simulate NotificationService removing the dismissed package immediately.
+                            flow.value = flow.value.filterNot { it.packageName == pkg }
+                        },
+                        computeDispatcher = workerDispatcher,
+                        debounceMs = NotificationSummaryViewModel.SUMMARY_DEBOUNCE_MS,
+                        groupTextExtractor = { group ->
+                            if (group.packageName == "com.pkg.a") {
+                                kotlinx.coroutines.runBlocking { gate.await() }
+                            }
+                            listOf("${group.appLabel}: message")
+                        },
+                        groupKeyExtractor = { setOf(it.packageName) },
+                    )
+
+                // Advance past initial 250ms debounce so loadingBatch emits and worker blocks on gate.
+                advanceTimeBy(NotificationSummaryViewModel.SUMMARY_DEBOUNCE_MS + 10L)
+                runCurrent()
+                assertEquals(2, vm.summaries.value.size)
+
+                // Dismiss App A; flow immediately drops App A, triggering .onEach while debounce is still pending.
+                vm.dismissApp("com.pkg.a")
+                runCurrent()
+                assertEquals(listOf("com.pkg.b"), vm.summaries.value.map { it.packageName })
+
+                // Release in-flight worker BEFORE the 250ms debounce for the updated flow fires.
+                gate.complete(Unit)
+                var attempts = 0
+                while (vm.summaries.value.any { it.isLoading }) {
+                    Thread.sleep(10L)
+                    runCurrent()
+                    attempts++
+                    if (attempts > 100) break
+                }
+
+                // In-flight batch must not resurrect App A even though .onEach already expired dismissedSnapshots.
+                assertEquals(listOf("com.pkg.b"), vm.summaries.value.map { it.packageName })
+                val remaining = vm.summaries.value.single()
+                assertFalse(remaining.isLoading)
+
+                // Even after the second debounce settles, App A stays dismissed.
+                advanceUntilIdle()
+                assertEquals(listOf("com.pkg.b"), vm.summaries.value.map { it.packageName })
+            } finally {
+                gate.complete(Unit)
+                workerDispatcher.close()
+                workerExecutor.shutdownNow()
+            }
+        }
+
+    @Test
     fun dismissApp_expiresWhenNotificationsStateDropsPackage_soFutureNotificationsAppear() =
         runTest(mainDispatcher) {
             val flow = MutableStateFlow(listOf(group("com.pkg.a", "App A", timestamp = 1_000L)))

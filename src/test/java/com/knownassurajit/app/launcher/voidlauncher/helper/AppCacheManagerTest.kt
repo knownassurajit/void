@@ -1,7 +1,12 @@
 package com.knownassurajit.app.launcher.voidlauncher.helper
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,6 +17,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 class AppCacheManagerTest {
     @get:Rule
@@ -224,5 +230,94 @@ class AppCacheManagerTest {
                 },
             )
             assertEquals(4, syncCount)
+        }
+
+    @Test
+    fun concurrentInitializeAndSyncIfNeeded_freshCache_performsZeroSyncs() =
+        runTest {
+            val dir = tempFolder.newFolder("cold_fresh")
+            val cacheFile = File(dir, "apps_cache.json")
+            cacheFile.writeText("""[{"type":"App","appLabel":"Calculator"}]""")
+            val nowMs = 1_000_000L
+            cacheFile.setLastModified(nowMs - 10_000L)
+            AppCacheManager.currentTimeMillisProvider = { nowMs }
+            AppCacheManager.elapsedTimeProvider = { 50_000L }
+
+            val syncCalls = AtomicInteger(0)
+            val initEntered = CompletableDeferred<Unit>()
+            val allowInitFinish = CompletableDeferred<Unit>()
+
+            val initJob =
+                async {
+                    AppCacheManager.initializeFromDirWith(
+                        filesDir = dir,
+                        onLogWarn = {},
+                        onEntriesLoaded = { entries ->
+                            initEntered.complete(Unit)
+                            allowInitFinish.await()
+                            entries.isNotEmpty()
+                        },
+                        onSyncFallback = {
+                            syncCalls.incrementAndGet()
+                            AppCacheManager.recordSyncedForTest(50_000L)
+                        },
+                    )
+                }
+
+            initEntered.await()
+            val syncJob =
+                async {
+                    AppCacheManager.syncIfNeededWith(minIntervalMs = 300_000L) {
+                        syncCalls.incrementAndGet()
+                        AppCacheManager.recordSyncedForTest(50_000L)
+                    }
+                }
+            withContext(Dispatchers.Default) { delay(20) }
+            allowInitFinish.complete(Unit)
+
+            assertTrue(initJob.await())
+            assertFalse(syncJob.await())
+            assertEquals(0, syncCalls.get())
+        }
+
+    @Test
+    fun concurrentInitializeAndSyncIfNeeded_missingCache_performsExactlyOneSync() =
+        runTest {
+            val dir = tempFolder.newFolder("cold_missing")
+            AppCacheManager.elapsedTimeProvider = { 50_000L }
+
+            val syncCalls = AtomicInteger(0)
+            val fallbackStarted = CompletableDeferred<Unit>()
+            val allowFallbackFinish = CompletableDeferred<Unit>()
+
+            val initJob =
+                async {
+                    AppCacheManager.initializeFromDirWith(
+                        filesDir = dir,
+                        onLogWarn = {},
+                        onEntriesLoaded = { false },
+                        onSyncFallback = {
+                            fallbackStarted.complete(Unit)
+                            allowFallbackFinish.await()
+                            syncCalls.incrementAndGet()
+                            AppCacheManager.recordSyncedForTest(50_000L)
+                        },
+                    )
+                }
+
+            fallbackStarted.await()
+            val syncJob =
+                async {
+                    AppCacheManager.syncIfNeededWith(minIntervalMs = 300_000L) {
+                        syncCalls.incrementAndGet()
+                        AppCacheManager.recordSyncedForTest(50_000L)
+                    }
+                }
+            withContext(Dispatchers.Default) { delay(20) }
+            allowFallbackFinish.complete(Unit)
+
+            assertFalse(initJob.await())
+            assertFalse(syncJob.await())
+            assertEquals(1, syncCalls.get())
         }
 }
