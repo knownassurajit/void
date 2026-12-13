@@ -21,7 +21,10 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
@@ -38,8 +41,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -54,25 +58,26 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.tooling.preview.Preview
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeColor
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeColors
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeTextColor
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.resolve
-import androidx.compose.ui.graphics.toArgb
 
 /** Where an item sits in its [SettingsSection], which picks its segmented shape. */
 @Immutable
-data class SegmentPosition(val index: Int, val count: Int)
+data class SegmentPosition(
+    val index: Int,
+    val count: Int,
+)
 
 val LocalSegmentPosition = compositionLocalOf { SegmentPosition(0, 1) }
 
 /** Connected toggle buttons fit this many options on a row; more fall back to wrapping chips. */
 private const val MAX_CONNECTED_OPTIONS = 4
-
-/** Gap between the segments of a section: the container shows through as a hairline. */
-private val SEGMENT_GAP = 2.dp
 
 /**
  * A category heading above a run of [SettingsSection]s ("Appearance", "Home screen", ...). Announced as a
@@ -85,13 +90,13 @@ fun SettingsGroupHeader(title: String) {
         text = title,
         style = MaterialTheme.typography.titleLargeEmphasized,
         color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier
-            .padding(
-                start = VoidDimens.compactSpacing,
-                top = VoidDimens.sectionSpacing + VoidDimens.rowSpacing,
-                bottom = VoidDimens.compactSpacing
-            )
-            .semantics { heading() }
+        modifier =
+            Modifier
+                .padding(
+                    start = VoidDimens.compactSpacing,
+                    top = VoidDimens.sectionSpacing + VoidDimens.rowSpacing,
+                    bottom = VoidDimens.compactSpacing,
+                ).semantics { heading() },
     )
 }
 
@@ -104,7 +109,7 @@ fun SettingsGroupHeader(title: String) {
 fun SettingsSection(
     title: String?,
     items: List<@Composable () -> Unit>,
-    description: String? = null
+    description: String? = null,
 ) {
     if (items.isEmpty()) return
     Column(modifier = Modifier.fillMaxWidth().padding(top = VoidDimens.rowSpacing)) {
@@ -113,12 +118,12 @@ fun SettingsSection(
                 text = title,
                 style = MaterialTheme.typography.labelLargeEmphasized,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .padding(
-                        start = VoidDimens.sectionSpacing,
-                        bottom = if (description == null) VoidDimens.rowSpacing else VoidDimens.compactSpacing
-                    )
-                    .semantics { heading() }
+                modifier =
+                    Modifier
+                        .padding(
+                            start = VoidDimens.sectionSpacing,
+                            bottom = if (description == null) VoidDimens.rowSpacing else VoidDimens.compactSpacing,
+                        ).semantics { heading() },
             )
         }
         if (description != null) {
@@ -126,14 +131,15 @@ fun SettingsSection(
                 text = description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(
-                    start = VoidDimens.sectionSpacing,
-                    end = VoidDimens.sectionSpacing,
-                    bottom = VoidDimens.rowSpacing
-                )
+                modifier =
+                    Modifier.padding(
+                        start = VoidDimens.sectionSpacing,
+                        end = VoidDimens.sectionSpacing,
+                        bottom = VoidDimens.rowSpacing,
+                    ),
             )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(SEGMENT_GAP)) {
+        Column(verticalArrangement = Arrangement.spacedBy(VoidDimens.segmentGap)) {
             items.forEachIndexed { index, item ->
                 CompositionLocalProvider(LocalSegmentPosition provides SegmentPosition(index, items.size)) {
                     item()
@@ -147,14 +153,6 @@ fun SettingsSection(
 @Composable
 private fun segmentShapes() = LocalSegmentPosition.current.let { ListItemDefaults.segmentedShapes(it.index, it.count) }
 
-/**
- * Where a row's leading icon and trailing control sit. A row that is only text (title and subtitle)
- * centers them on that block however many lines the subtitle wraps to, so icons and switches stay
- * on one line down a group instead of jumping between rows (the list item's own default moves them
- * to the title line once a row is three lines tall). A row with a control under its title (slider,
- * choice buttons) keeps them on the title line at any height or font scale: the icon belongs to
- * the title, not to the middle of the control.
- */
 private val TextRowAlignment = Alignment.CenterVertically
 private val ControlRowAlignment = Alignment.Top
 
@@ -182,15 +180,20 @@ fun SettingActionItem(
         } else {
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null)
         }
-    }
+    },
 ) {
     SegmentedListItem(
         onClick = onClick,
         shapes = segmentShapes(),
         verticalAlignment = TextRowAlignment,
         leadingContent = icon,
-        supportingContent = if (subtitle.isEmpty()) null else { { Subtitle(subtitle) } },
-        trailingContent = trailing
+        supportingContent =
+            if (subtitle.isEmpty()) {
+                null
+            } else {
+                { Subtitle(subtitle) }
+            },
+        trailingContent = trailing,
     ) { Text(title) }
 }
 
@@ -206,7 +209,7 @@ fun SettingToggleItem(
     icon: @Composable () -> Unit,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
 ) {
     SegmentedListItem(
         checked = checked,
@@ -215,19 +218,25 @@ fun SettingToggleItem(
         enabled = enabled,
         verticalAlignment = TextRowAlignment,
         leadingContent = icon,
-        supportingContent = if (subtitle.isEmpty()) null else { { Subtitle(subtitle) } },
+        supportingContent =
+            if (subtitle.isEmpty()) {
+                null
+            } else {
+                { Subtitle(subtitle) }
+            },
         trailingContent = {
             Switch(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = enabled,
-                thumbContent = if (checked) {
-                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
-                } else {
-                    null
-                }
+                thumbContent =
+                    if (checked) {
+                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
+                    } else {
+                        null
+                    },
             )
-        }
+        },
     ) { Text(title) }
 }
 
@@ -245,7 +254,7 @@ fun SettingSliderItem(
     range: ClosedFloatingPointRange<Float>,
     valueText: (Float) -> String,
     onHoldingChanged: ((Boolean) -> Unit)? = null,
-    onChanged: (Float) -> Unit
+    onChanged: (Float) -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isDragged by interactionSource.collectIsDraggedAsState()
@@ -254,7 +263,11 @@ fun SettingSliderItem(
     LaunchedEffect(isHolding) { onHoldingChanged?.invoke(isHolding) }
     val shownValue = valueText(value)
     val sliderState = remember(range) { SliderState(value = value, trackRange = range) }
-    sliderState.value = value
+    LaunchedEffect(value, isHolding) {
+        if (!isHolding && sliderState.value != value) {
+            sliderState.value = value
+        }
+    }
 
     SegmentedListItem(
         shapes = segmentShapes(),
@@ -273,10 +286,10 @@ fun SettingSliderItem(
                         onChanged(it)
                     },
                     interactionSource = interactionSource,
-                    modifier = Modifier.semantics { stateDescription = shownValue }
+                    modifier = Modifier.semantics { stateDescription = shownValue },
                 )
             }
-        }
+        },
     ) { Text(title) }
 }
 
@@ -292,7 +305,7 @@ fun <T> SettingChoiceItem(
     selected: T,
     options: List<Pair<T, String>>,
     subtitle: String = "",
-    onSelected: (T) -> Unit
+    onSelected: (T) -> Unit,
 ) {
     SegmentedListItem(
         shapes = segmentShapes(),
@@ -303,46 +316,50 @@ fun <T> SettingChoiceItem(
                 Subtitle(subtitle)
                 if (options.size <= MAX_CONNECTED_OPTIONS) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = VoidDimens.rowSpacing)
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = VoidDimens.rowSpacing)
+                                .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
                     ) {
                         options.forEachIndexed { index, (value, label) ->
                             ToggleButton(
                                 checked = selected == value,
                                 onCheckedChange = { onSelected(value) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .semantics { role = Role.RadioButton },
-                                shapes = when (index) {
-                                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                                }
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .semantics { role = Role.RadioButton },
+                                shapes =
+                                    when (index) {
+                                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                        options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                    },
                             ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         }
                     }
                 } else {
                     FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = VoidDimens.rowSpacing)
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing)
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = VoidDimens.rowSpacing)
+                                .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
                     ) {
                         options.forEach { (value, label) ->
                             FilterChip(
                                 selected = selected == value,
                                 onClick = { onSelected(value) },
-                                label = { Text(label) }
+                                label = { Text(label) },
                             )
                         }
                     }
                 }
             }
-        }
+        },
     ) { Text(title) }
 }
 
@@ -355,13 +372,18 @@ fun SettingCounterItem(
     icon: @Composable () -> Unit,
     value: Int,
     range: IntRange,
-    onChange: (Int) -> Unit
+    onChange: (Int) -> Unit,
 ) {
     SegmentedListItem(
         shapes = segmentShapes(),
         verticalAlignment = TextRowAlignment,
         leadingContent = icon,
-        supportingContent = if (subtitle.isEmpty()) null else { { Subtitle(subtitle) } },
+        supportingContent =
+            if (subtitle.isEmpty()) {
+                null
+            } else {
+                { Subtitle(subtitle) }
+            },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton(onClick = { onChange(value - 1) }, enabled = value > range.first) {
@@ -370,13 +392,13 @@ fun SettingCounterItem(
                 Text(
                     text = "$value",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = VoidDimens.rowSpacing)
+                    modifier = Modifier.padding(horizontal = VoidDimens.rowSpacing),
                 )
                 FilledTonalIconButton(onClick = { onChange(value + 1) }, enabled = value < range.last) {
                     Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.increase))
                 }
             }
-        }
+        },
     ) { Text(title) }
 }
 
@@ -387,14 +409,15 @@ fun SettingColorItem(
     subtitle: String,
     icon: @Composable () -> Unit,
     color: HomeColor,
-    onPick: (HomeColor) -> Unit
+    onPick: (HomeColor) -> Unit,
 ) {
     var picking by remember { mutableStateOf(false) }
     val resolved = color.resolve()
-    val code = when (color) {
-        is HomeColor.Role -> stringResource(color.role.labelRes())
-        is HomeColor.Custom -> HomeColors.toHex(resolved.toArgb())
-    }
+    val code =
+        when (color) {
+            is HomeColor.Role -> stringResource(color.role.labelRes())
+            is HomeColor.Custom -> HomeColors.toHex(resolved.toArgb())
+        }
     SettingActionItem(
         title = title,
         subtitle = if (subtitle.isEmpty()) code else "$subtitle · $code",
@@ -402,12 +425,13 @@ fun SettingColorItem(
         onClick = { picking = true },
         trailing = {
             Box(
-                modifier = Modifier
-                    .size(VoidDimens.fontStateIconSize + VoidDimens.rowSpacing)
-                    .background(resolved, CircleShape)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                modifier =
+                    Modifier
+                        .size(VoidDimens.fontStateIconSize + VoidDimens.rowSpacing)
+                        .background(resolved, CircleShape)
+                        .border(VoidDimens.hairlineBorderWidth, MaterialTheme.colorScheme.outline, CircleShape),
             )
-        }
+        },
     )
     if (picking) {
         ColorPickerDialog(
@@ -417,7 +441,81 @@ fun SettingColorItem(
             onPick = {
                 picking = false
                 onPick(it)
-            }
+            },
         )
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0A0A0A)
+@Composable
+private fun SettingsSectionPreview() {
+    VoidAppTheme(dynamicColor = false) {
+        Column(modifier = Modifier.padding(VoidDimens.sectionSpacing)) {
+            SettingsGroupHeader(title = "Home")
+            SettingsSection(
+                title = "Sample controls",
+                description = "Segmented settings rows",
+                items =
+                    listOf(
+                        {
+                            SettingActionItem(
+                                title = "Default launcher",
+                                subtitle = "Manage home app",
+                                icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                                external = true,
+                                onClick = {},
+                            )
+                        },
+                        {
+                            SettingToggleItem(
+                                title = "Show clock",
+                                subtitle = "Top-level time display",
+                                icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                                checked = true,
+                                onCheckedChange = {},
+                            )
+                        },
+                        {
+                            SettingCounterItem(
+                                title = "Max apps",
+                                subtitle = "Limit applications shown",
+                                icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                                value = 6,
+                                range = 1..10,
+                                onChange = {},
+                            )
+                        },
+                        {
+                            SettingSliderItem(
+                                title = "Text size",
+                                subtitle = "Scale app labels",
+                                icon = { Icon(Icons.Outlined.TextFields, contentDescription = null) },
+                                value = 1.0f,
+                                range = 0.5f..2.0f,
+                                valueText = { "1.0×" },
+                                onChanged = {},
+                            )
+                        },
+                        {
+                            SettingChoiceItem(
+                                title = "Alignment",
+                                icon = { Icon(Icons.Outlined.Home, contentDescription = null) },
+                                selected = 0,
+                                options = listOf(0 to "Left", 1 to "Center", 2 to "Right"),
+                                onSelected = {},
+                            )
+                        },
+                        {
+                            SettingColorItem(
+                                title = "Clock color",
+                                subtitle = "",
+                                icon = { Icon(Icons.Outlined.Palette, contentDescription = null) },
+                                color = HomeColor.Role(HomeTextColor.Primary),
+                                onPick = {},
+                            )
+                        },
+                    ),
+            )
+        }
     }
 }
