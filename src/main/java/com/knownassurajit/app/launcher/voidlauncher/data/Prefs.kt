@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:property-naming")
+
 package com.knownassurajit.app.launcher.voidlauncher.data
 
 import android.content.Context
@@ -6,8 +8,8 @@ import android.view.Gravity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
-import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeColor
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeTextColor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,7 +51,8 @@ data class HomescreenPreferences(
     val clockFontWeight: Int = HomeStyle.DEFAULT_CLOCK_WEIGHT,
     val homeAppsFontWeight: Int = HomeStyle.DEFAULT_APP_WEIGHT,
     val homeSidePaddingDp: Float = HomeStyle.DEFAULT_SIDE_PADDING_DP,
-    val showAppScreenTime: Boolean = true
+    val showAppScreenTime: Boolean = true,
+    val homeAppsVersion: Long = 0L,
 )
 
 data class HomeAppSlot(
@@ -58,10 +61,12 @@ data class HomeAppSlot(
     val activityClassName: String?,
     val userString: String,
     val isShortcut: Boolean = false,
-    val shortcutId: String = ""
+    val shortcutId: String = "",
 )
 
-class Prefs private constructor(context: Context) {
+class Prefs private constructor(
+    context: Context,
+) {
     companion object {
         @Volatile
         private var instance: Prefs? = null
@@ -75,7 +80,6 @@ class Prefs private constructor(context: Context) {
     }
 
     private val PREFS_FILENAME = "com.knownassurajit.app.launcher.voidlauncher"
-    private val OLD_PREFS_FILENAME = "com.knownassurajit.app.launcher.voidlauncher"
 
     private val FIRST_OPEN = "FIRST_OPEN"
     private val FIRST_OPEN_TIME = "FIRST_OPEN_TIME"
@@ -152,6 +156,7 @@ class Prefs private constructor(context: Context) {
     private val HOME_SIDE_PADDING_DP = "HOME_SIDE_PADDING_DP"
     private val WIDGET_POSITIONS = "WIDGET_POSITIONS"
     private val PRIVATE_SPACE_ICON_COLOR = "PRIVATE_SPACE_ICON_COLOR"
+    private val HOME_APPS_VERSION = "HOME_APPS_VERSION"
 
     private val APP_NAME_1 = "APP_NAME_1"
     private val APP_NAME_2 = "APP_NAME_2"
@@ -237,74 +242,58 @@ class Prefs private constructor(context: Context) {
 
     private val prefs: SharedPreferences
 
-    private val homescreenPrefKeys = setOf(
-        HOME_ALIGNMENT,
-        HOME_VERTICAL_ALIGNMENT,
-        HOME_BOTTOM_ALIGNMENT,
-        SHOW_CLOCK_WIDGET,
-        SHOW_DATE_WIDGET,
-        SHOW_SCREEN_TIME_WIDGET,
-        SHOW_APP_SCREEN_TIME,
-        SHOW_HOME_APPS,
-        CLOCK_ALIGNMENT,
-        CLOCK_VERTICAL_ALIGNMENT,
-        MAX_HOME_APPS,
-        CLOCK_SECTION_WEIGHT,
-        CLOCK_SIZE_SCALE,
-        DATE_SIZE_SCALE,
-        SCREEN_TIME_SIZE_SCALE,
-        SHOW_CLOCK_SECONDS,
-        HOME_SECTION_ORDER,
-        HOME_TEXT_SIZE_SCALE,
-        APP_DRAWER_TEXT_SIZE_SCALE,
-        APP_SPACING_DP,
-        STATUS_BAR,
-        LEFT_SWIPE_ACTION,
-        RIGHT_SWIPE_ACTION,
-        ENABLE_GESTURES,
-        ENABLE_SWIPE_DOWN_NOTIFICATIONS,
-        APP_FONT,
-        USE_24_HOUR_CLOCK,
-        PRIVATE_SPACE_PLACEMENT,
-        ANIMATION_SPEED,
-        CONTENT_SWIPE_TO_BACK,
-        CLOCK_OPACITY,
-        HOME_APPS_OPACITY,
-        CLOCK_COLOR,
-        HOME_APPS_COLOR,
-        CLOCK_FONT_WEIGHT,
-        HOME_APPS_FONT_WEIGHT,
-        HOME_SIDE_PADDING_DP
-    )
+    private val homescreenPrefKeys =
+        setOf(
+            HOME_ALIGNMENT,
+            HOME_VERTICAL_ALIGNMENT,
+            HOME_BOTTOM_ALIGNMENT,
+            SHOW_CLOCK_WIDGET,
+            SHOW_DATE_WIDGET,
+            SHOW_SCREEN_TIME_WIDGET,
+            SHOW_APP_SCREEN_TIME,
+            SHOW_HOME_APPS,
+            CLOCK_ALIGNMENT,
+            CLOCK_VERTICAL_ALIGNMENT,
+            MAX_HOME_APPS,
+            CLOCK_SECTION_WEIGHT,
+            CLOCK_SIZE_SCALE,
+            DATE_SIZE_SCALE,
+            SCREEN_TIME_SIZE_SCALE,
+            SHOW_CLOCK_SECONDS,
+            HOME_SECTION_ORDER,
+            HOME_TEXT_SIZE_SCALE,
+            APP_DRAWER_TEXT_SIZE_SCALE,
+            APP_SPACING_DP,
+            STATUS_BAR,
+            LEFT_SWIPE_ACTION,
+            RIGHT_SWIPE_ACTION,
+            ENABLE_GESTURES,
+            ENABLE_SWIPE_DOWN_NOTIFICATIONS,
+            APP_FONT,
+            USE_24_HOUR_CLOCK,
+            PRIVATE_SPACE_PLACEMENT,
+            ANIMATION_SPEED,
+            CONTENT_SWIPE_TO_BACK,
+            CLOCK_OPACITY,
+            HOME_APPS_OPACITY,
+            CLOCK_COLOR,
+            HOME_APPS_COLOR,
+            CLOCK_FONT_WEIGHT,
+            HOME_APPS_FONT_WEIGHT,
+            HOME_SIDE_PADDING_DP,
+            HOME_APPS_VERSION,
+        )
 
-    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in homescreenPrefKeys) emitHomescreenPrefs()
-    }
+    private val prefsListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key in homescreenPrefKeys) emitHomescreenPrefs()
+        }
 
     private val _homescreenPreferences: MutableStateFlow<HomescreenPreferences>
     val homescreenPreferences: StateFlow<HomescreenPreferences>
 
     init {
-        // Migrate from old prefs file if needed
-        val newPrefs = context.getSharedPreferences(PREFS_FILENAME, 0)
-        val oldPrefs = context.getSharedPreferences(OLD_PREFS_FILENAME, 0)
-        if (newPrefs.all.isEmpty() && oldPrefs.all.isNotEmpty()) {
-            val editor = newPrefs.edit()
-            oldPrefs.all.forEach { (key, value) ->
-                when (value) {
-                    is Boolean -> editor.putBoolean(key, value)
-                    is Int -> editor.putInt(key, value)
-                    is Long -> editor.putLong(key, value)
-                    is Float -> editor.putFloat(key, value)
-                    is String -> editor.putString(key, value)
-                    is Set<*> -> @Suppress("UNCHECKED_CAST") editor.putStringSet(key, value as Set<String>)
-                }
-            }
-            editor.apply()
-            // Clean up old file
-            oldPrefs.edit().clear().apply()
-        }
-        prefs = newPrefs
+        prefs = context.getSharedPreferences(PREFS_FILENAME, 0)
 
         ensureMaxHomeAppsResolved()
         migrateSwipeSides()
@@ -340,50 +329,69 @@ class Prefs private constructor(context: Context) {
     }
 
     private fun readHomescreenPreferences(): HomescreenPreferences {
-        val result = HomescreenPreferences(
-            appHorizontalAlignment = prefs.getInt(HOME_ALIGNMENT, Gravity.START),
-            appVerticalAlignment = prefs.getInt(
-                HOME_VERTICAL_ALIGNMENT,
-                if (prefs.getBoolean(HOME_BOTTOM_ALIGNMENT, true)) Gravity.BOTTOM else Gravity.CENTER_VERTICAL
-            ),
-            clockHorizontalAlignment = prefs.getInt(CLOCK_ALIGNMENT, Gravity.START),
-            clockVerticalAlignment = prefs.getInt(CLOCK_VERTICAL_ALIGNMENT, Gravity.BOTTOM),
-            showClock = prefs.getBoolean(SHOW_CLOCK_WIDGET, prefs.getInt(DATE_TIME_VISIBILITY, Constants.DateTime.ON) == Constants.DateTime.ON),
-            showDate = prefs.getBoolean(SHOW_DATE_WIDGET, prefs.getInt(DATE_TIME_VISIBILITY, Constants.DateTime.ON) != Constants.DateTime.OFF),
-            showScreenTime = prefs.getBoolean(SHOW_SCREEN_TIME_WIDGET, true),
-            showHomeApps = prefs.getBoolean(SHOW_HOME_APPS, true),
-            maxApps = resolvedMaxHomeApps(),
-            clockSectionWeight = prefs.getFloat(CLOCK_SECTION_WEIGHT, 0.35f),
-            clockSizeScale = prefs.getFloat(CLOCK_SIZE_SCALE, 1.0f).coerceIn(0.5f, 1.5f),
-            dateSizeScale = prefs.getFloat(DATE_SIZE_SCALE, 1.0f).coerceIn(0.5f, 1.5f),
-            screenTimeSizeScale = prefs.getFloat(SCREEN_TIME_SIZE_SCALE, 1.0f).coerceIn(0.5f, 1.5f),
-            homeSectionOrder = prefs.getString(HOME_SECTION_ORDER, "clock_first")
-                .takeUnless { it != "apps_first" } ?: "clock_first",
-            homeTextSizeScale = prefs.getFloat(HOME_TEXT_SIZE_SCALE, prefs.getFloat(TEXT_SIZE_SCALE, 1.0f)),
-            appDrawerTextSizeScale = prefs.getFloat(APP_DRAWER_TEXT_SIZE_SCALE, prefs.getFloat(TEXT_SIZE_SCALE, 1.0f)),
-            appSpacingDp = prefs.getFloat(APP_SPACING_DP, 16f),
-            showStatusBar = prefs.getBoolean(STATUS_BAR, false),
-            leftSwipeAction = prefs.getString(LEFT_SWIPE_ACTION, SwipeAction.WIDGETS) ?: SwipeAction.WIDGETS,
-            rightSwipeAction = prefs.getString(RIGHT_SWIPE_ACTION, SwipeAction.NOTIFICATION_SUMMARY) ?: SwipeAction.NOTIFICATION_SUMMARY,
-            enableGestures = prefs.getBoolean(ENABLE_GESTURES, true),
-            enableSwipeDownNotifications = prefs.getBoolean(ENABLE_SWIPE_DOWN_NOTIFICATIONS, true),
-            appFont = prefs.getString(APP_FONT, "google_sans") ?: "google_sans",
-            use24HourClock = prefs.getBoolean(USE_24_HOUR_CLOCK, false),
-            showSeconds = prefs.getBoolean(SHOW_CLOCK_SECONDS, false),
-            privateSpacePlacement = prefs.getString(PRIVATE_SPACE_PLACEMENT, PrivateSpacePlacement.BOTTOM)
-                ?: PrivateSpacePlacement.BOTTOM,
-            animationSpeed = prefs.getString(ANIMATION_SPEED, AnimationSpeed.STANDARD)
-                ?: AnimationSpeed.STANDARD,
-            contentSwipeToBack = prefs.getBoolean(CONTENT_SWIPE_TO_BACK, true),
-            clockOpacity = clockOpacity,
-            homeAppsOpacity = homeAppsOpacity,
-            clockColor = clockColor,
-            homeAppsColor = homeAppsColor,
-            clockFontWeight = clockFontWeight,
-            homeAppsFontWeight = homeAppsFontWeight,
-            homeSidePaddingDp = homeSidePaddingDp,
-            showAppScreenTime = prefs.getBoolean(SHOW_APP_SCREEN_TIME, true)
-        )
+        val result =
+            HomescreenPreferences(
+                appHorizontalAlignment = prefs.getInt(HOME_ALIGNMENT, Gravity.START),
+                appVerticalAlignment =
+                    prefs.getInt(
+                        HOME_VERTICAL_ALIGNMENT,
+                        if (prefs.getBoolean(HOME_BOTTOM_ALIGNMENT, true)) Gravity.BOTTOM else Gravity.CENTER_VERTICAL,
+                    ),
+                clockHorizontalAlignment = prefs.getInt(CLOCK_ALIGNMENT, Gravity.START),
+                clockVerticalAlignment = prefs.getInt(CLOCK_VERTICAL_ALIGNMENT, Gravity.BOTTOM),
+                showClock =
+                    prefs.getBoolean(
+                        SHOW_CLOCK_WIDGET,
+                        prefs.getInt(DATE_TIME_VISIBILITY, Constants.DateTime.ON) == Constants.DateTime.ON,
+                    ),
+                showDate =
+                    prefs.getBoolean(
+                        SHOW_DATE_WIDGET,
+                        prefs.getInt(DATE_TIME_VISIBILITY, Constants.DateTime.ON) != Constants.DateTime.OFF,
+                    ),
+                showScreenTime = prefs.getBoolean(SHOW_SCREEN_TIME_WIDGET, true),
+                showHomeApps = prefs.getBoolean(SHOW_HOME_APPS, true),
+                maxApps = resolvedMaxHomeApps(),
+                clockSectionWeight = prefs.getFloat(CLOCK_SECTION_WEIGHT, 0.35f),
+                clockSizeScale = prefs.getFloat(CLOCK_SIZE_SCALE, 1.0f).coerceIn(0.5f, 1.5f),
+                dateSizeScale = prefs.getFloat(DATE_SIZE_SCALE, 1.0f).coerceIn(0.5f, 1.5f),
+                screenTimeSizeScale = prefs.getFloat(SCREEN_TIME_SIZE_SCALE, 1.0f).coerceIn(0.5f, 1.5f),
+                homeSectionOrder =
+                    prefs
+                        .getString(HOME_SECTION_ORDER, "clock_first")
+                        .takeUnless { it != "apps_first" } ?: "clock_first",
+                homeTextSizeScale = prefs.getFloat(HOME_TEXT_SIZE_SCALE, prefs.getFloat(TEXT_SIZE_SCALE, 1.0f)),
+                appDrawerTextSizeScale = prefs.getFloat(APP_DRAWER_TEXT_SIZE_SCALE, prefs.getFloat(TEXT_SIZE_SCALE, 1.0f)),
+                appSpacingDp = prefs.getFloat(APP_SPACING_DP, 16f),
+                showStatusBar = prefs.getBoolean(STATUS_BAR, false),
+                leftSwipeAction = prefs.getString(LEFT_SWIPE_ACTION, SwipeAction.WIDGETS) ?: SwipeAction.WIDGETS,
+                rightSwipeAction =
+                    prefs.getString(
+                        RIGHT_SWIPE_ACTION,
+                        SwipeAction.NOTIFICATION_SUMMARY,
+                    ) ?: SwipeAction.NOTIFICATION_SUMMARY,
+                enableGestures = prefs.getBoolean(ENABLE_GESTURES, true),
+                enableSwipeDownNotifications = prefs.getBoolean(ENABLE_SWIPE_DOWN_NOTIFICATIONS, true),
+                appFont = prefs.getString(APP_FONT, "google_sans") ?: "google_sans",
+                use24HourClock = prefs.getBoolean(USE_24_HOUR_CLOCK, false),
+                showSeconds = prefs.getBoolean(SHOW_CLOCK_SECONDS, false),
+                privateSpacePlacement =
+                    prefs.getString(PRIVATE_SPACE_PLACEMENT, PrivateSpacePlacement.BOTTOM)
+                        ?: PrivateSpacePlacement.BOTTOM,
+                animationSpeed =
+                    prefs.getString(ANIMATION_SPEED, AnimationSpeed.STANDARD)
+                        ?: AnimationSpeed.STANDARD,
+                contentSwipeToBack = prefs.getBoolean(CONTENT_SWIPE_TO_BACK, true),
+                clockOpacity = clockOpacity,
+                homeAppsOpacity = homeAppsOpacity,
+                clockColor = clockColor,
+                homeAppsColor = homeAppsColor,
+                clockFontWeight = clockFontWeight,
+                homeAppsFontWeight = homeAppsFontWeight,
+                homeSidePaddingDp = homeSidePaddingDp,
+                showAppScreenTime = prefs.getBoolean(SHOW_APP_SCREEN_TIME, true),
+                homeAppsVersion = prefs.getLong(HOME_APPS_VERSION, 0L),
+            )
         return result
     }
 
@@ -428,19 +436,16 @@ class Prefs private constructor(context: Context) {
         get() = prefs.getStringSet(WIDGET_POSITIONS, emptySet()) ?: emptySet()
         set(value) = prefs.edit { putStringSet(WIDGET_POSITIONS, value) }
 
-    private fun countFilledHomeSlots(): Int {
-        return HomeAppsCap.countFilledSlots { getAppPackage(it) }
-    }
+    private fun countFilledHomeSlots(): Int = HomeAppsCap.countFilledSlots { getAppPackage(it) }
 
-    private fun resolvedMaxHomeApps(): Int {
-        return HomeAppsCap.resolve(
+    private fun resolvedMaxHomeApps(): Int =
+        HomeAppsCap.resolve(
             hasMaxKey = prefs.contains(MAX_HOME_APPS),
             maxValue = prefs.getInt(MAX_HOME_APPS, HomeAppsCap.DEFAULT),
             hasLegacyKey = prefs.contains(HOME_APPS_NUM),
             legacyValue = prefs.getInt(HOME_APPS_NUM, HomeAppsCap.DEFAULT),
-            filledSlots = countFilledHomeSlots()
+            filledSlots = countFilledHomeSlots(),
         )
-    }
 
     private fun persistResolvedMaxHomeApps(value: Int) {
         val cap = value.coerceIn(0, HomeAppsCap.MAX_SLOTS)
@@ -505,7 +510,6 @@ class Prefs private constructor(context: Context) {
         get() = prefs.getBoolean(KEYBOARD_MESSAGE, false)
         set(value) = prefs.edit { putBoolean(KEYBOARD_MESSAGE, value) }
 
-
     /** @deprecated Use maxHomeApps instead. Reads from the unified resolver. */
     var homeAppsNum: Int
         get() = resolvedMaxHomeApps()
@@ -529,10 +533,11 @@ class Prefs private constructor(context: Context) {
         }
 
     var homeVerticalAlignment: Int
-        get() = prefs.getInt(
-            HOME_VERTICAL_ALIGNMENT,
-            if (homeBottomAlignment) Gravity.BOTTOM else Gravity.CENTER_VERTICAL
-        )
+        get() =
+            prefs.getInt(
+                HOME_VERTICAL_ALIGNMENT,
+                if (homeBottomAlignment) Gravity.BOTTOM else Gravity.CENTER_VERTICAL,
+            )
         set(value) {
             prefs.edit { putInt(HOME_VERTICAL_ALIGNMENT, value) }
             prefs.edit { putBoolean(HOME_BOTTOM_ALIGNMENT, value == Gravity.BOTTOM) }
@@ -603,7 +608,7 @@ class Prefs private constructor(context: Context) {
     var homeTextSizeScale: Float
         get() = prefs.getFloat(HOME_TEXT_SIZE_SCALE, textSizeScale) // Migration fallback
         set(value) = prefs.edit { putFloat(HOME_TEXT_SIZE_SCALE, value) }
-        
+
     var appDrawerTextSizeScale: Float
         get() = prefs.getFloat(APP_DRAWER_TEXT_SIZE_SCALE, textSizeScale) // Migration fallback
         set(value) = prefs.edit { putFloat(APP_DRAWER_TEXT_SIZE_SCALE, value) }
@@ -975,8 +980,8 @@ class Prefs private constructor(context: Context) {
         get() = prefs.getBoolean(IS_SHORTCUT_SWIPE_RIGHT, false)
         set(value) = prefs.edit().putBoolean(IS_SHORTCUT_SWIPE_RIGHT, value).apply()
 
-    fun getAppName(location: Int): String {
-        return when (location) {
+    fun getAppName(location: Int): String =
+        when (location) {
             1 -> prefs.getString(APP_NAME_1, "").toString()
             2 -> prefs.getString(APP_NAME_2, "").toString()
             3 -> prefs.getString(APP_NAME_3, "").toString()
@@ -990,7 +995,6 @@ class Prefs private constructor(context: Context) {
             in 11..15 -> prefs.getString("APP_NAME_$location", "").toString()
             else -> ""
         }
-    }
 
     var showHomeApps: Boolean
         get() = prefs.getBoolean(SHOW_HOME_APPS, true)
@@ -999,8 +1003,8 @@ class Prefs private constructor(context: Context) {
             emitHomescreenPrefs()
         }
 
-    fun getAppPackage(location: Int): String {
-        return when (location) {
+    fun getAppPackage(location: Int): String =
+        when (location) {
             1 -> prefs.getString(APP_PACKAGE_1, "").toString()
             2 -> prefs.getString(APP_PACKAGE_2, "").toString()
             3 -> prefs.getString(APP_PACKAGE_3, "").toString()
@@ -1014,10 +1018,9 @@ class Prefs private constructor(context: Context) {
             in 11..15 -> prefs.getString("APP_PACKAGE_$location", "").toString()
             else -> ""
         }
-    }
 
-    fun getAppActivityClassName(location: Int): String {
-        return when (location) {
+    fun getAppActivityClassName(location: Int): String =
+        when (location) {
             1 -> prefs.getString(APP_ACTIVITY_CLASS_NAME_1, "").toString()
             2 -> prefs.getString(APP_ACTIVITY_CLASS_NAME_2, "").toString()
             3 -> prefs.getString(APP_ACTIVITY_CLASS_NAME_3, "").toString()
@@ -1031,10 +1034,9 @@ class Prefs private constructor(context: Context) {
             in 11..15 -> prefs.getString("APP_ACTIVITY_CLASS_NAME_$location", "").toString()
             else -> ""
         }
-    }
 
-    fun getAppUser(location: Int): String {
-        return when (location) {
+    fun getAppUser(location: Int): String =
+        when (location) {
             1 -> prefs.getString(APP_USER_1, "").toString()
             2 -> prefs.getString(APP_USER_2, "").toString()
             3 -> prefs.getString(APP_USER_3, "").toString()
@@ -1048,10 +1050,9 @@ class Prefs private constructor(context: Context) {
             in 11..15 -> prefs.getString("APP_USER_$location", "").toString()
             else -> ""
         }
-    }
 
-    fun getShortcutId(location: Int): String {
-        return when (location) {
+    fun getShortcutId(location: Int): String =
+        when (location) {
             1 -> shortcutId1
             2 -> shortcutId2
             3 -> shortcutId3
@@ -1065,10 +1066,9 @@ class Prefs private constructor(context: Context) {
             in 11..15 -> prefs.getString("SHORTCUT_ID_$location", "").toString()
             else -> ""
         }
-    }
 
-    fun getIsShortcut(location: Int): Boolean {
-        return when (location) {
+    fun getIsShortcut(location: Int): Boolean =
+        when (location) {
             1 -> isShortcut1
             2 -> isShortcut2
             3 -> isShortcut3
@@ -1082,13 +1082,24 @@ class Prefs private constructor(context: Context) {
             in 11..15 -> prefs.getBoolean("IS_SHORTCUT_$location", false)
             else -> false
         }
-    }
 
     fun getAppRenameLabel(appPackage: String): String = prefs.getString(appPackage, "").toString()
 
-    fun setAppRenameLabel(appPackage: String, renameLabel: String) = prefs.edit().putString(appPackage, renameLabel).apply()
+    fun setAppRenameLabel(
+        appPackage: String,
+        renameLabel: String,
+    ) = prefs.edit().putString(appPackage, renameLabel).apply()
 
-    fun swapAppLocations(loc1: Int, loc2: Int) {
+    fun bumpHomeAppsVersion() {
+        val next = prefs.getLong(HOME_APPS_VERSION, 0L) + 1L
+        prefs.edit { putLong(HOME_APPS_VERSION, next) }
+        emitHomescreenPrefs()
+    }
+
+    fun swapAppLocations(
+        loc1: Int,
+        loc2: Int,
+    ) {
         if (loc1 == loc2) return
 
         val appName1 = getAppName(loc1)
@@ -1105,8 +1116,9 @@ class Prefs private constructor(context: Context) {
         val isShortcut2 = getIsShortcut(loc2)
         val shortcutId2 = getShortcutId(loc2)
 
-        setAppAtLocation(loc1, appName2, appPackage2, appClassName2, appUser2, isShortcut2, shortcutId2)
-        setAppAtLocation(loc2, appName1, appPackage1, appClassName1, appUser1, isShortcut1, shortcutId1)
+        setAppAtLocation(loc1, appName2, appPackage2, appClassName2, appUser2, isShortcut2, shortcutId2, bumpVersion = false)
+        setAppAtLocation(loc2, appName1, appPackage1, appClassName1, appUser1, isShortcut1, shortcutId1, bumpVersion = false)
+        bumpHomeAppsVersion()
     }
 
     fun setAppAtLocation(
@@ -1116,105 +1128,32 @@ class Prefs private constructor(context: Context) {
         appClassName: String?,
         appUser: String,
         isShortcut: Boolean,
-        shortcutId: String
+        shortcutId: String,
+        bumpVersion: Boolean = true,
     ) {
-        when (location) {
-            1 -> {
-                this.appName1 = appName
-                this.appPackage1 = appPackage
-                this.appActivityClassName1 = appClassName
-                this.appUser1 = appUser
-                this.isShortcut1 = isShortcut
-                this.shortcutId1 = shortcutId
-            }
-            2 -> {
-                this.appName2 = appName
-                this.appPackage2 = appPackage
-                this.appActivityClassName2 = appClassName
-                this.appUser2 = appUser
-                this.isShortcut2 = isShortcut
-                this.shortcutId2 = shortcutId
-            }
-            3 -> {
-                this.appName3 = appName
-                this.appPackage3 = appPackage
-                this.appActivityClassName3 = appClassName
-                this.appUser3 = appUser
-                this.isShortcut3 = isShortcut
-                this.shortcutId3 = shortcutId
-            }
-            4 -> {
-                this.appName4 = appName
-                this.appPackage4 = appPackage
-                this.appActivityClassName4 = appClassName
-                this.appUser4 = appUser
-                this.isShortcut4 = isShortcut
-                this.shortcutId4 = shortcutId
-            }
-            5 -> {
-                this.appName5 = appName
-                this.appPackage5 = appPackage
-                this.appActivityClassName5 = appClassName
-                this.appUser5 = appUser
-                this.isShortcut5 = isShortcut
-                this.shortcutId5 = shortcutId
-            }
-            6 -> {
-                this.appName6 = appName
-                this.appPackage6 = appPackage
-                this.appActivityClassName6 = appClassName
-                this.appUser6 = appUser
-                this.isShortcut6 = isShortcut
-                this.shortcutId6 = shortcutId
-            }
-            7 -> {
-                this.appName7 = appName
-                this.appPackage7 = appPackage
-                this.appActivityClassName7 = appClassName
-                this.appUser7 = appUser
-                this.isShortcut7 = isShortcut
-                this.shortcutId7 = shortcutId
-            }
-            8 -> {
-                this.appName8 = appName
-                this.appPackage8 = appPackage
-                this.appActivityClassName8 = appClassName
-                this.appUser8 = appUser
-                this.isShortcut8 = isShortcut
-                this.shortcutId8 = shortcutId
-            }
-            9 -> {
-                this.appName9 = appName
-                this.appPackage9 = appPackage
-                this.appActivityClassName9 = appClassName
-                this.appUser9 = appUser
-                this.isShortcut9 = isShortcut
-                this.shortcutId9 = shortcutId
-            }
-            10 -> {
-                this.appName10 = appName
-                this.appPackage10 = appPackage
-                this.appActivityClassName10 = appClassName
-                this.appUser10 = appUser
-                this.isShortcut10 = isShortcut
-                this.shortcutId10 = shortcutId
-            }
-            in 11..15 -> {
-                prefs.edit()
-                    .putString("APP_NAME_$location", appName)
-                    .putString("APP_PACKAGE_$location", appPackage)
-                    .putString("APP_ACTIVITY_CLASS_NAME_$location", appClassName)
-                    .putString("APP_USER_$location", appUser)
-                    .putBoolean("IS_SHORTCUT_$location", isShortcut)
-                    .putString("SHORTCUT_ID_$location", shortcutId)
-                    .apply()
+        if (location !in 1..15) return
+        val nextVersion = if (bumpVersion) prefs.getLong(HOME_APPS_VERSION, 0L) + 1L else null
+        prefs.edit {
+            putString("APP_NAME_$location", appName)
+            putString("APP_PACKAGE_$location", appPackage)
+            putString("APP_ACTIVITY_CLASS_NAME_$location", appClassName)
+            putString("APP_USER_$location", appUser)
+            putBoolean("IS_SHORTCUT_$location", isShortcut)
+            putString("SHORTCUT_ID_$location", shortcutId)
+            if (nextVersion != null) {
+                putLong(HOME_APPS_VERSION, nextVersion)
             }
         }
+        if (bumpVersion) emitHomescreenPrefs()
     }
 
-    fun replaceHomeApps(apps: List<HomeAppSlot>, maxSlots: Int = 10) {
+    fun replaceHomeApps(
+        apps: List<HomeAppSlot>,
+        maxSlots: Int = 10,
+    ) {
         val limit = maxSlots.coerceIn(0, 10)
         val dense = apps.take(limit)
+        val nextVersion = prefs.getLong(HOME_APPS_VERSION, 0L) + 1L
         prefs.edit(commit = true) {
             for (slot in 1..10) {
                 val app = dense.getOrNull(slot - 1)
@@ -1225,7 +1164,9 @@ class Prefs private constructor(context: Context) {
                 putBoolean("IS_SHORTCUT_$slot", app?.isShortcut == true)
                 putString("SHORTCUT_ID_$slot", app?.shortcutId.orEmpty())
             }
+            putLong(HOME_APPS_VERSION, nextVersion)
         }
+        emitHomescreenPrefs()
     }
 
     /** Independent clock section alignment (Gravity.START / CENTER_HORIZONTAL / END). */
@@ -1246,13 +1187,15 @@ class Prefs private constructor(context: Context) {
 
     /** Clock section weight (default 0.35 = 35% clock / 65% apps). */
     var clockSectionWeight: Float
-        get() = prefs.getFloat(CLOCK_SECTION_WEIGHT, HomeLayoutHelper.DEFAULT_CLOCK_WEIGHT)
-            .coerceIn(HomeLayoutHelper.MIN_CLOCK_WEIGHT, HomeLayoutHelper.MAX_CLOCK_WEIGHT)
+        get() =
+            prefs
+                .getFloat(CLOCK_SECTION_WEIGHT, HomeLayoutHelper.DEFAULT_CLOCK_WEIGHT)
+                .coerceIn(HomeLayoutHelper.MIN_CLOCK_WEIGHT, HomeLayoutHelper.MAX_CLOCK_WEIGHT)
         set(value) {
             prefs.edit {
                 putFloat(
                     CLOCK_SECTION_WEIGHT,
-                    value.coerceIn(HomeLayoutHelper.MIN_CLOCK_WEIGHT, HomeLayoutHelper.MAX_CLOCK_WEIGHT)
+                    value.coerceIn(HomeLayoutHelper.MIN_CLOCK_WEIGHT, HomeLayoutHelper.MAX_CLOCK_WEIGHT),
                 )
             }
             emitHomescreenPrefs()
@@ -1277,7 +1220,7 @@ class Prefs private constructor(context: Context) {
     var pinnedWidgets: Set<String>
         get() = prefs.getStringSet("PINNED_WIDGETS", emptySet()) ?: emptySet()
         set(value) = prefs.edit { putStringSet("PINNED_WIDGETS", value) }
-        
+
     /** Set of widget resizing options encoded as "provider|spanX|spanY" */
     var widgetSpans: Set<String>
         get() = prefs.getStringSet("WIDGET_SPANS", emptySet()) ?: emptySet()
@@ -1290,10 +1233,12 @@ class Prefs private constructor(context: Context) {
 
     /** Ordered widget providers, encoded as a pipe-delimited string. */
     var widgetOrder: List<String>
-        get() = prefs.getString("WIDGET_ORDER", null)
-            ?.split('|')
-            ?.filter(String::isNotBlank)
-            ?: emptyList()
+        get() =
+            prefs
+                .getString("WIDGET_ORDER", null)
+                ?.split('|')
+                ?.filter(String::isNotBlank)
+                ?: emptyList()
         set(value) = prefs.edit { putString("WIDGET_ORDER", value.joinToString("|")) }
 
     var showWidgetLabels: Boolean
@@ -1304,7 +1249,7 @@ class Prefs private constructor(context: Context) {
     var widgetAllocatedIds: Set<String>
         get() = prefs.getStringSet("WIDGET_ALLOCATED_IDS", emptySet()) ?: emptySet()
         set(value) = prefs.edit { putStringSet("WIDGET_ALLOCATED_IDS", value) }
-        
+
     var maxHomeApps: Int
         get() = resolvedMaxHomeApps()
         set(value) {
@@ -1313,14 +1258,16 @@ class Prefs private constructor(context: Context) {
         }
 
     var privateSpacePlacement: String
-        get() = prefs.getString(PRIVATE_SPACE_PLACEMENT, PrivateSpacePlacement.BOTTOM)
-            ?: PrivateSpacePlacement.BOTTOM
+        get() =
+            prefs.getString(PRIVATE_SPACE_PLACEMENT, PrivateSpacePlacement.BOTTOM)
+                ?: PrivateSpacePlacement.BOTTOM
         set(value) {
-            val next = if (value == PrivateSpacePlacement.SEARCH_BAR) {
-                PrivateSpacePlacement.SEARCH_BAR
-            } else {
-                PrivateSpacePlacement.BOTTOM
-            }
+            val next =
+                if (value == PrivateSpacePlacement.SEARCH_BAR) {
+                    PrivateSpacePlacement.SEARCH_BAR
+                } else {
+                    PrivateSpacePlacement.BOTTOM
+                }
             prefs.edit { putString(PRIVATE_SPACE_PLACEMENT, next) }
             emitHomescreenPrefs()
         }
@@ -1328,10 +1275,11 @@ class Prefs private constructor(context: Context) {
     var animationSpeed: String
         get() = prefs.getString(ANIMATION_SPEED, AnimationSpeed.STANDARD) ?: AnimationSpeed.STANDARD
         set(value) {
-            val next = when (value) {
-                AnimationSpeed.FAST, AnimationSpeed.SLOW -> value
-                else -> AnimationSpeed.STANDARD
-            }
+            val next =
+                when (value) {
+                    AnimationSpeed.FAST, AnimationSpeed.SLOW -> value
+                    else -> AnimationSpeed.STANDARD
+                }
             prefs.edit { putString(ANIMATION_SPEED, next) }
             emitHomescreenPrefs()
         }
@@ -1391,8 +1339,10 @@ class Prefs private constructor(context: Context) {
         }
 
     var homeSectionOrder: String
-        get() = prefs.getString(HOME_SECTION_ORDER, "clock_first")
-            .takeUnless { it != "apps_first" } ?: "clock_first"
+        get() =
+            prefs
+                .getString(HOME_SECTION_ORDER, "clock_first")
+                .takeUnless { it != "apps_first" } ?: "clock_first"
         set(value) {
             prefs.edit { putString(HOME_SECTION_ORDER, if (value == "apps_first") value else "clock_first") }
             emitHomescreenPrefs()
@@ -1439,5 +1389,4 @@ class Prefs private constructor(context: Context) {
     var appSpacingDp: Float
         get() = prefs.getFloat(APP_SPACING_DP, 16f)
         set(value) = prefs.edit { putFloat(APP_SPACING_DP, value) }
-
 }

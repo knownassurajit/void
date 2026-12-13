@@ -20,8 +20,8 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.SingleLiveEvent
 import com.knownassurajit.app.launcher.voidlauncher.helper.formattedTimeSpent
 import com.knownassurajit.app.launcher.voidlauncher.helper.getAppsList
 import com.knownassurajit.app.launcher.voidlauncher.helper.hasBeenMinutes
-import com.knownassurajit.app.launcher.voidlauncher.helper.isVoidDefault
 import com.knownassurajit.app.launcher.voidlauncher.helper.isPackageInstalled
+import com.knownassurajit.app.launcher.voidlauncher.helper.isVoidDefault
 import com.knownassurajit.app.launcher.voidlauncher.helper.showToast
 import com.knownassurajit.app.launcher.voidlauncher.helper.usageStats.EventLogWrapper
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.LaunchAnimation
@@ -31,8 +31,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.concurrent.TimeUnit
-
 
 /**
  * Side-effect ViewModel. Owns app-launching, home/swipe slot persistence, screen-time
@@ -42,7 +40,9 @@ import java.util.concurrent.TimeUnit
  * methods here into [MainUiViewModel] — keeping side effects out of the UI state holder
  * preserves CLAUDE.md's "Never place business logic in UI" rule.
  */
-class MainViewModel(application: Application) : AndroidViewModel(application) {
+class MainViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
     private val appContext by lazy { application.applicationContext }
     private val prefs = Prefs.get(appContext)
 
@@ -61,7 +61,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val checkForMessages = SingleLiveEvent<Unit?>()
     val resetLauncherLiveData = SingleLiveEvent<Unit?>()
 
-    fun selectedApp(appModel: AppModel, flag: Int) {
+    fun selectedApp(
+        appModel: AppModel,
+        flag: Int,
+    ) {
         when (flag) {
             Constants.FLAG_LAUNCH_APP -> {
                 when (appModel) {
@@ -96,209 +99,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun launchShortcut(appModel: AppModel.PinnedShortcut) {
         val launcher = appContext.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
-        val query = LauncherApps.ShortcutQuery().apply {
-            setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
-        }
-        launcher.getShortcuts(query, appModel.user)?.find { it.id == appModel.shortcutId }
+        val query =
+            LauncherApps.ShortcutQuery().apply {
+                setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+            }
+        launcher
+            .getShortcuts(query, appModel.user)
+            ?.find { it.id == appModel.shortcutId }
             ?.let { shortcut ->
                 launcher.startShortcut(shortcut, null, null)
             }
     }
 
-    private fun saveHomeApp(appModel: AppModel, position: Int) {
+    private fun saveHomeApp(
+        appModel: AppModel,
+        position: Int,
+    ) {
         when (appModel) {
             is AppModel.App -> {
-                when (position) {
-                    1 -> {
-                        prefs.appName1 = appModel.appLabel
-                        prefs.appPackage1 = appModel.appPackage
-                        prefs.appUser1 = appModel.user.toString()
-                        prefs.appActivityClassName1 = appModel.activityClassName
-                        prefs.isShortcut1 = false
-                        prefs.shortcutId1 = ""
-                    }
-
-                    2 -> {
-                        prefs.appName2 = appModel.appLabel
-                        prefs.appPackage2 = appModel.appPackage
-                        prefs.appUser2 = appModel.user.toString()
-                        prefs.appActivityClassName2 = appModel.activityClassName
-                        prefs.isShortcut2 = false
-                        prefs.shortcutId2 = ""
-                    }
-
-                    3 -> {
-                        prefs.appName3 = appModel.appLabel
-                        prefs.appPackage3 = appModel.appPackage
-                        prefs.appUser3 = appModel.user.toString()
-                        prefs.appActivityClassName3 = appModel.activityClassName
-                        prefs.isShortcut3 = false
-                        prefs.shortcutId3 = ""
-                    }
-
-                    4 -> {
-                        prefs.appName4 = appModel.appLabel
-                        prefs.appPackage4 = appModel.appPackage
-                        prefs.appUser4 = appModel.user.toString()
-                        prefs.appActivityClassName4 = appModel.activityClassName
-                        prefs.isShortcut4 = false
-                        prefs.shortcutId4 = ""
-                    }
-
-                    5 -> {
-                        prefs.appName5 = appModel.appLabel
-                        prefs.appPackage5 = appModel.appPackage
-                        prefs.appUser5 = appModel.user.toString()
-                        prefs.appActivityClassName5 = appModel.activityClassName
-                        prefs.isShortcut5 = false
-                        prefs.shortcutId5 = ""
-                    }
-
-                    6 -> {
-                        prefs.appName6 = appModel.appLabel
-                        prefs.appPackage6 = appModel.appPackage
-                        prefs.appUser6 = appModel.user.toString()
-                        prefs.appActivityClassName6 = appModel.activityClassName
-                        prefs.isShortcut6 = false
-                        prefs.shortcutId6 = ""
-                    }
-
-                    7 -> {
-                        prefs.appName7 = appModel.appLabel
-                        prefs.appPackage7 = appModel.appPackage
-                        prefs.appUser7 = appModel.user.toString()
-                        prefs.appActivityClassName7 = appModel.activityClassName
-                        prefs.isShortcut7 = false
-                        prefs.shortcutId7 = ""
-                    }
-
-                    8 -> {
-                        prefs.appName8 = appModel.appLabel
-                        prefs.appPackage8 = appModel.appPackage
-                        prefs.appUser8 = appModel.user.toString()
-                        prefs.appActivityClassName8 = appModel.activityClassName
-                        prefs.isShortcut8 = false
-                        prefs.shortcutId8 = ""
-                    }
-
-                    9 -> {
-                        prefs.appName9 = appModel.appLabel
-                        prefs.appPackage9 = appModel.appPackage
-                        prefs.appUser9 = appModel.user.toString()
-                        prefs.appActivityClassName9 = appModel.activityClassName
-                        prefs.isShortcut9 = false
-                        prefs.shortcutId9 = ""
-                    }
-
-                    10 -> {
-                        prefs.appName10 = appModel.appLabel
-                        prefs.appPackage10 = appModel.appPackage
-                        prefs.appUser10 = appModel.user.toString()
-                        prefs.appActivityClassName10 = appModel.activityClassName
-                        prefs.isShortcut10 = false
-                        prefs.shortcutId10 = ""
-                    }
-                }
+                prefs.setAppAtLocation(
+                    location = position,
+                    appName = appModel.appLabel,
+                    appPackage = appModel.appPackage,
+                    appClassName = appModel.activityClassName,
+                    appUser = appModel.user.toString(),
+                    isShortcut = false,
+                    shortcutId = "",
+                )
             }
 
             is AppModel.PinnedShortcut -> {
-                when (position) {
-                    1 -> {
-                        prefs.appName1 = appModel.appLabel
-                        prefs.appPackage1 = appModel.appPackage
-                        prefs.appUser1 = appModel.user.toString()
-                        prefs.appActivityClassName1 = null
-                        prefs.isShortcut1 = true
-                        prefs.shortcutId1 = appModel.shortcutId
-                    }
-
-                    2 -> {
-                        prefs.appName2 = appModel.appLabel
-                        prefs.appPackage2 = appModel.appPackage
-                        prefs.appUser2 = appModel.user.toString()
-                        prefs.appActivityClassName2 = null
-                        prefs.isShortcut2 = true
-                        prefs.shortcutId2 = appModel.shortcutId
-                    }
-
-                    3 -> {
-                        prefs.appName3 = appModel.appLabel
-                        prefs.appPackage3 = appModel.appPackage
-                        prefs.appUser3 = appModel.user.toString()
-                        prefs.appActivityClassName3 = null
-                        prefs.isShortcut3 = true
-                        prefs.shortcutId3 = appModel.shortcutId
-                    }
-
-                    4 -> {
-                        prefs.appName4 = appModel.appLabel
-                        prefs.appPackage4 = appModel.appPackage
-                        prefs.appUser4 = appModel.user.toString()
-                        prefs.appActivityClassName4 = null
-                        prefs.isShortcut4 = true
-                        prefs.shortcutId4 = appModel.shortcutId
-                    }
-
-                    5 -> {
-                        prefs.appName5 = appModel.appLabel
-                        prefs.appPackage5 = appModel.appPackage
-                        prefs.appUser5 = appModel.user.toString()
-                        prefs.appActivityClassName5 = null
-                        prefs.isShortcut5 = true
-                        prefs.shortcutId5 = appModel.shortcutId
-                    }
-
-                    6 -> {
-                        prefs.appName6 = appModel.appLabel
-                        prefs.appPackage6 = appModel.appPackage
-                        prefs.appUser6 = appModel.user.toString()
-                        prefs.appActivityClassName6 = null
-                        prefs.isShortcut6 = true
-                        prefs.shortcutId6 = appModel.shortcutId
-                    }
-
-                    7 -> {
-                        prefs.appName7 = appModel.appLabel
-                        prefs.appPackage7 = appModel.appPackage
-                        prefs.appUser7 = appModel.user.toString()
-                        prefs.appActivityClassName7 = null
-                        prefs.isShortcut7 = true
-                        prefs.shortcutId7 = appModel.shortcutId
-                    }
-
-                    8 -> {
-                        prefs.appName8 = appModel.appLabel
-                        prefs.appPackage8 = appModel.appPackage
-                        prefs.appUser8 = appModel.user.toString()
-                        prefs.appActivityClassName8 = null
-                        prefs.isShortcut8 = true
-                        prefs.shortcutId8 = appModel.shortcutId
-                    }
-
-                    9 -> {
-                        prefs.appName9 = appModel.appLabel
-                        prefs.appPackage9 = appModel.appPackage
-                        prefs.appUser9 = appModel.user.toString()
-                        prefs.appActivityClassName9 = null
-                        prefs.isShortcut9 = true
-                        prefs.shortcutId9 = appModel.shortcutId
-                    }
-
-                    10 -> {
-                        prefs.appName10 = appModel.appLabel
-                        prefs.appPackage10 = appModel.appPackage
-                        prefs.appUser10 = appModel.user.toString()
-                        prefs.appActivityClassName10 = null
-                        prefs.isShortcut10 = true
-                        prefs.shortcutId10 = appModel.shortcutId
-                    }
-                }
+                prefs.setAppAtLocation(
+                    location = position,
+                    appName = appModel.appLabel,
+                    appPackage = appModel.appPackage,
+                    appClassName = null,
+                    appUser = appModel.user.toString(),
+                    isShortcut = true,
+                    shortcutId = appModel.shortcutId,
+                )
             }
         }
         refreshHome(false)
     }
 
-    private fun saveSwipeApp(appModel: AppModel, isLeft: Boolean) {
+    private fun saveSwipeApp(
+        appModel: AppModel,
+        isLeft: Boolean,
+    ) {
         when (appModel) {
             is AppModel.App -> {
                 if (isLeft) {
@@ -385,8 +233,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      *
      * Returns whether the launch started; a failure has already been shown as a message.
      */
-    fun launchSwipeApp(packageName: String, enterFrom: PanelEdge): Boolean {
-        val primaryActivity = appContext.packageManager.getLaunchIntentForPackage(packageName)?.component?.className
+    fun launchSwipeApp(
+        packageName: String,
+        enterFrom: PanelEdge,
+    ): Boolean {
+        val primaryActivity =
+            appContext.packageManager
+                .getLaunchIntentForPackage(packageName)
+                ?.component
+                ?.className
         return launchApp(packageName, primaryActivity, Process.myUserHandle(), enterFrom)
     }
 
@@ -394,26 +249,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         packageName: String,
         activityClassName: String?,
         userHandle: UserHandle,
-        enterFrom: PanelEdge? = null
+        enterFrom: PanelEdge? = null,
     ): Boolean {
         val launcher = appContext.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
         val activityInfo = launcher.getActivityList(packageName, userHandle)
 
-        val component = if (activityClassName.isNullOrBlank()) {
-            // activityClassName will be null for hidden apps (and for a swipe app without a launch intent).
-            when (activityInfo.size) {
-                0 -> {
-                    Log.w(TAG, "app_launch_failed reason=no_launcher_activity")
-                    appContext.showToast(appContext.getString(R.string.app_not_found))
-                    return false
-                }
+        val component =
+            if (activityClassName.isNullOrBlank()) {
+                // activityClassName will be null for hidden apps (and for a swipe app without a launch intent).
+                when (activityInfo.size) {
+                    0 -> {
+                        Log.w(TAG, "app_launch_failed reason=no_launcher_activity")
+                        appContext.showToast(appContext.getString(R.string.app_not_found))
+                        return false
+                    }
 
-                1 -> ComponentName(packageName, activityInfo[0].name)
-                else -> ComponentName(packageName, activityInfo[activityInfo.size - 1].name)
+                    1 -> ComponentName(packageName, activityInfo[0].name)
+                    else -> ComponentName(packageName, activityInfo[activityInfo.size - 1].name)
+                }
+            } else {
+                ComponentName(packageName, activityClassName)
             }
-        } else {
-            ComponentName(packageName, activityClassName)
-        }
 
         val opts = swipeLaunchOptions(enterFrom)
 
@@ -430,7 +286,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     launcher.startMainActivity(freshComponent, userHandle, null, opts)
                     return true // success after re-resolve
-                } catch (_: Exception) { /* fall through to next fallback */ }
+                } catch (_: Exception) {
+                    // fall through to next fallback
+                }
             }
             // Final fallback: try with own user handle
             Log.w(TAG, "app_launch_retry stage=own_user")
@@ -486,24 +344,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun getTodaysScreenTime() {
         if (prefs.screenTimeLastUpdated.hasBeenMinutes(1).not()) return
 
-        val eventLogWrapper = EventLogWrapper(
-            appContext)
+        val eventLogWrapper =
+            EventLogWrapper(
+                appContext,
+            )
         // Start of today in millis
-        val startTime = LocalDate.now()
-            .atStartOfDay(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
+        val startTime =
+            LocalDate
+                .now()
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
         val endTime = System.currentTimeMillis()
 
-        val timeSpent = eventLogWrapper.aggregateSimpleUsageStats(
-            eventLogWrapper.aggregateForegroundStats(
-                eventLogWrapper.getForegroundStatsByTimestamps(startTime, endTime)
+        val timeSpent =
+            eventLogWrapper.aggregateSimpleUsageStats(
+                eventLogWrapper.aggregateForegroundStats(
+                    eventLogWrapper.getForegroundStatsByTimestamps(startTime, endTime),
+                ),
             )
-        )
         val viewTimeSpent = appContext.formattedTimeSpent(timeSpent)
         val unlocks = eventLogWrapper.getScreenUnlocks(startTime, endTime)
         val text = if (unlocks > 0) "$viewTimeSpent • $unlocks unlocks" else viewTimeSpent
-        
+
         screenTimeValue.postValue(text)
         prefs.screenTimeLastUpdated = endTime
     }
@@ -515,7 +378,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     appContext.packageManager.getLaunchIntentForPackage(packageName)?.component?.className?.let {
                         prefs.clockAppPackage = packageName
                         prefs.clockAppClassName = it
-                        prefs.clockAppUser = android.os.Process.myUserHandle().toString()
+                        prefs.clockAppUser =
+                            android.os.Process
+                                .myUserHandle()
+                                .toString()
                     }
                 }
             } catch (e: CancellationException) {

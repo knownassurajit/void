@@ -38,12 +38,18 @@ import java.text.Collator
 import kotlin.math.pow
 import kotlin.math.sqrt
 
-fun Context.showToast(message: String?, duration: Int = Toast.LENGTH_SHORT) {
+fun Context.showToast(
+    message: String?,
+    duration: Int = Toast.LENGTH_SHORT,
+) {
     if (message.isNullOrBlank()) return
     Toast.makeText(this, message, duration).show()
 }
 
-fun Context.showToast(stringResource: Int, duration: Int = Toast.LENGTH_SHORT) {
+fun Context.showToast(
+    stringResource: Int,
+    duration: Int = Toast.LENGTH_SHORT,
+) {
     Toast.makeText(this, getString(stringResource), duration).show()
 }
 
@@ -52,8 +58,8 @@ suspend fun getAppsList(
     prefs: Prefs,
     includeRegularApps: Boolean = true,
     includeHiddenApps: Boolean = false,
-): MutableList<AppModel> {
-    return withContext(Dispatchers.IO) {
+): MutableList<AppModel> =
+    withContext(Dispatchers.IO) {
         val appList: MutableList<AppModel> = mutableListOf()
 
         try {
@@ -64,6 +70,7 @@ suspend fun getAppsList(
             val launcherApps =
                 context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
             val collator = Collator.getInstance()
+            val nowMillis = System.currentTimeMillis()
 
             for (profile in userManager.userProfiles) {
                 // If the profile is a Private Space, skip adding its apps to the regular mixed list.
@@ -75,44 +82,43 @@ suspend fun getAppsList(
                     }
                 }
 
+                val profileString = profile.toString()
                 for (app in launcherApps.getActivityList(null, profile)) {
-                    val appLabelShown = prefs.getAppRenameLabel(app.applicationInfo.packageName)
-                        .ifBlank { app.label.toString() }
-                    val appModel = AppModel.App(
-                        appLabel = appLabelShown,
-                        key = collator.getCollationKey(app.label.toString()),
-                        appPackage = app.applicationInfo.packageName,
-                        activityClassName = app.componentName.className,
-                        isNew = (System.currentTimeMillis() - app.firstInstallTime) < Constants.ONE_HOUR_IN_MILLIS,
-                        user = profile
-                    )
+                    val packageName = app.applicationInfo.packageName
+                    if (packageName == BuildConfig.APPLICATION_ID) continue
 
-                    // if the current app is not VOID Launcher
-                    if (app.applicationInfo.packageName != BuildConfig.APPLICATION_ID) {
-                        // is this a hidden app?
-                        if (hiddenApps.contains(app.applicationInfo.packageName + "|" + profile.toString())) {
-                            if (includeHiddenApps) {
-                                appList.add(appModel)
-                            }
-                        } else {
-                            if (includeRegularApps) {
-                                appList.add(appModel)
-                            }
-                        }
+                    val rawLabel = app.label.toString()
+                    val appLabelShown = prefs.getAppRenameLabel(packageName).ifBlank { rawLabel }
+                    val appModel =
+                        AppModel.App(
+                            appLabel = appLabelShown,
+                            key = collator.getCollationKey(rawLabel),
+                            appPackage = packageName,
+                            activityClassName = app.componentName.className,
+                            isNew = (nowMillis - app.firstInstallTime) < Constants.ONE_HOUR_IN_MILLIS,
+                            user = profile,
+                        )
+
+                    val isHidden = hiddenApps.contains("$packageName|$profileString")
+                    if (isHidden) {
+                        if (includeHiddenApps) appList.add(appModel)
+                    } else {
+                        if (includeRegularApps) appList.add(appModel)
                     }
                 }
             }
 
             // Add shortcuts if we're getting regular apps
             if (includeRegularApps && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val pinned = try {
-                    getPinnedShortcuts(context, prefs, collator)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w("Utils", "getPinnedShortcuts_failed reason=${e.javaClass.simpleName}")
-                    emptyList()
-                }
+                val pinned =
+                    try {
+                        getPinnedShortcuts(context, prefs, collator)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w("Utils", "getPinnedShortcuts_failed reason=${e.javaClass.simpleName}")
+                        emptyList()
+                    }
                 appList.addAll(pinned)
             }
 
@@ -124,7 +130,6 @@ suspend fun getAppsList(
         }
         appList
     }
-}
 
 @RequiresApi(Build.VERSION_CODES.O)
 private suspend fun getPinnedShortcuts(
@@ -134,19 +139,23 @@ private suspend fun getPinnedShortcuts(
 ): List<AppModel.PinnedShortcut> =
     withContext(Dispatchers.IO) {
         val pinnedShortcuts = mutableListOf<AppModel.PinnedShortcut>()
+        val seenIds = HashSet<String>()
         val shortcuts = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
         if (shortcuts?.hasShortcutHostPermission() == true) {
-            val query = LauncherApps.ShortcutQuery().apply {
-                setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
-            }
+            val query =
+                LauncherApps.ShortcutQuery().apply {
+                    setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+                }
             shortcuts.profiles.forEach { profile ->
                 try {
                     shortcuts.getShortcuts(query, profile)?.forEach { shortcut ->
-                        if (shortcut.isPinned && pinnedShortcuts.none { it.shortcutId == shortcut.id }) {
-                            val label = prefs.getAppRenameLabel(shortcut.id)
-                                .takeIf { it.isNotBlank() }
-                                ?: shortcut.shortLabel?.toString()
-                                ?: shortcut.longLabel?.toString().orEmpty()
+                        if (shortcut.isPinned && seenIds.add(shortcut.id)) {
+                            val label =
+                                prefs
+                                    .getAppRenameLabel(shortcut.id)
+                                    .takeIf { it.isNotBlank() }
+                                    ?: shortcut.shortLabel?.toString()
+                                    ?: shortcut.longLabel?.toString().orEmpty()
                             pinnedShortcuts.add(
                                 AppModel.PinnedShortcut(
                                     appLabel = label,
@@ -154,8 +163,8 @@ private suspend fun getPinnedShortcuts(
                                     appPackage = shortcut.`package`,
                                     shortcutId = shortcut.id,
                                     isNew = false,
-                                    user = profile
-                                )
+                                    user = profile,
+                                ),
                             )
                         }
                     }
@@ -173,21 +182,37 @@ private fun upgradeHiddenApps(prefs: Prefs) {
     val hiddenAppsSet = prefs.hiddenApps
     val newHiddenAppsSet = mutableSetOf<String>()
     for (hiddenPackage in hiddenAppsSet) {
-        if (hiddenPackage.contains("|")) newHiddenAppsSet.add(hiddenPackage)
-        else newHiddenAppsSet.add(hiddenPackage + android.os.Process.myUserHandle().toString())
+        if (hiddenPackage.contains("|")) {
+            newHiddenAppsSet.add(hiddenPackage)
+        } else {
+            newHiddenAppsSet.add(
+                hiddenPackage +
+                    android.os.Process
+                        .myUserHandle()
+                        .toString(),
+            )
+        }
     }
     prefs.hiddenApps = newHiddenAppsSet
     prefs.hiddenAppsUpdated = true
 }
 
-fun isPackageInstalled(context: Context, packageName: String, userString: String): Boolean {
+fun isPackageInstalled(
+    context: Context,
+    packageName: String,
+    userString: String,
+): Boolean {
     val launcher = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
     val activityInfo = launcher.getActivityList(packageName, getUserHandleFromString(context, userString))
     if (activityInfo.size > 0) return true
     return false
 }
 
-fun getUserHandleFromString(context: Context, userHandleString: String): UserHandle {
+fun getUserHandleFromString(
+    context: Context,
+    userHandleString: String,
+): UserHandle {
+    if (userHandleString.isBlank()) return android.os.Process.myUserHandle()
     val userManager = context.getSystemService(Context.USER_SERVICE) as UserManager
     for (userHandle in userManager.userProfiles) {
         if (userHandle.toString() == userHandleString) {
@@ -210,9 +235,10 @@ fun getDefaultLauncherPackage(context: Context): String {
     val result = packageManager.resolveActivityCompat(intent, 0)
     return if (result?.activityInfo != null) {
         result.activityInfo.packageName
-    } else "android"
+    } else {
+        "android"
+    }
 }
-
 
 fun openSearch(context: Context) {
     val intent = Intent(Intent.ACTION_WEB_SEARCH)
@@ -266,10 +292,11 @@ fun openAlarmApp(context: Context) {
 
 fun openCalendar(context: Context) {
     try {
-        val calendarUri = CalendarContract.CONTENT_URI
-            .buildUpon()
-            .appendPath("time")
-            .build()
+        val calendarUri =
+            CalendarContract.CONTENT_URI
+                .buildUpon()
+                .appendPath("time")
+                .build()
         context.startActivity(Intent(Intent.ACTION_VIEW, calendarUri))
     } catch (e: Exception) {
         try {
@@ -284,13 +311,18 @@ fun openCalendar(context: Context) {
 }
 
 fun isAccessServiceEnabled(context: Context): Boolean {
-    val enabled = try {
-        Settings.Secure.getInt(context.applicationContext.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED)
-    } catch (e: Exception) {
-        0
-    }
+    val enabled =
+        try {
+            Settings.Secure.getInt(context.applicationContext.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED)
+        } catch (e: Exception) {
+            0
+        }
     if (enabled == 1) {
-        val enabledServicesString: String? = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+        val enabledServicesString: String? =
+            Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            )
         return enabledServicesString?.contains(context.packageName + "/" + MyAccessibilityService::class.java.name) ?: false
     }
     return false
@@ -318,10 +350,9 @@ fun isTablet(context: Context): Boolean {
     return diagonalInches >= 7.0
 }
 
-fun Context.isDarkThemeOn(): Boolean {
-    return resources.configuration.uiMode and
-            Configuration.UI_MODE_NIGHT_MASK == UI_MODE_NIGHT_YES
-}
+fun Context.isDarkThemeOn(): Boolean =
+    resources.configuration.uiMode and
+        Configuration.UI_MODE_NIGHT_MASK == UI_MODE_NIGHT_YES
 
 fun Context.openUrl(url: String) {
     if (url.isEmpty()) return
@@ -337,8 +368,10 @@ fun Context.isSystemApp(packageName: String): Boolean {
     if (packageName.isBlank()) return true
     return try {
         val applicationInfo = packageManager.getApplicationInfoCompat(packageName, 0)
-        ((applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0)
-                || (applicationInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0))
+        (
+            (applicationInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0) ||
+                (applicationInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0)
+        )
     } catch (e: Exception) {
         Log.w("Utils", "isSystemApp_failed reason=${e.javaClass.simpleName}")
         false
@@ -365,13 +398,15 @@ fun Context.getColorFromAttr(
 }
 
 fun Context.shareApp() {
-    val message = getString(R.string.are_you_using_your_phone_or_is_your_phone_using_you) +
+    val message =
+        getString(R.string.are_you_using_your_phone_or_is_your_phone_using_you) +
             "\n" + Constants.URL_VOID_PLAY_STORE
-    val sendIntent: Intent = Intent().apply {
-        action = Intent.ACTION_SEND
-        putExtra(Intent.EXTRA_TEXT, message)
-        type = "text/plain"
-    }
+    val sendIntent: Intent =
+        Intent().apply {
+            action = Intent.ACTION_SEND
+            putExtra(Intent.EXTRA_TEXT, message)
+            type = "text/plain"
+        }
 
     val shareIntent = Intent.createChooser(sendIntent, null)
     try {
@@ -382,10 +417,11 @@ fun Context.shareApp() {
 }
 
 fun Context.rateApp() {
-    val intent = Intent(
-        Intent.ACTION_VIEW,
-        Constants.URL_VOID_PLAY_STORE.toUri()
-    )
+    val intent =
+        Intent(
+            Intent.ACTION_VIEW,
+            Constants.URL_VOID_PLAY_STORE.toUri(),
+        )
     var flags = Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_MULTIPLE_TASK
     flags = flags or Intent.FLAG_ACTIVITY_NEW_DOCUMENT
     intent.addFlags(flags)
@@ -397,24 +433,30 @@ fun Context.rateApp() {
 }
 
 @RequiresApi(Build.VERSION_CODES.N_MR1)
-fun Context.deletePinnedShortcut(packageName: String, shortcutIdToDelete: String, user: UserHandle) {
+fun Context.deletePinnedShortcut(
+    packageName: String,
+    shortcutIdToDelete: String,
+    user: UserHandle,
+) {
     val launcherApps = getSystemService(Context.LAUNCHER_APPS_SERVICE) as LauncherApps
 
     // 1. Query for existing pinned shortcuts for the package
-    val query = LauncherApps.ShortcutQuery().apply {
-        setPackage(packageName)
-        // Query only for pinned shortcuts
-        setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
-    }
+    val query =
+        LauncherApps.ShortcutQuery().apply {
+            setPackage(packageName)
+            // Query only for pinned shortcuts
+            setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED)
+        }
 
     try {
         val pinnedShortcuts = launcherApps.getShortcuts(query, user)
 
         if (pinnedShortcuts != null) {
             // 2. Filter out the shortcut to be deleted
-            val updatedPinnedIds = pinnedShortcuts
-                .filter { it.id != shortcutIdToDelete }
-                .map { it.id }
+            val updatedPinnedIds =
+                pinnedShortcuts
+                    .filter { it.id != shortcutIdToDelete }
+                    .map { it.id }
 
             // 3. Re-pin the remaining shortcuts
             // This replaces the existing set of pinned shortcuts for this package
@@ -433,7 +475,10 @@ fun Context.deletePinnedShortcut(packageName: String, shortcutIdToDelete: String
     }
 }
 
-fun PackageManager.getApplicationInfoCompat(packageName: String, flags: Int = 0): ApplicationInfo =
+fun PackageManager.getApplicationInfoCompat(
+    packageName: String,
+    flags: Int = 0,
+): ApplicationInfo =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(flags.toLong()))
     } else {
@@ -441,7 +486,10 @@ fun PackageManager.getApplicationInfoCompat(packageName: String, flags: Int = 0)
         getApplicationInfo(packageName, flags)
     }
 
-fun PackageManager.resolveActivityCompat(intent: Intent, flags: Int = 0): ResolveInfo? =
+fun PackageManager.resolveActivityCompat(
+    intent: Intent,
+    flags: Int = 0,
+): ResolveInfo? =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         resolveActivity(intent, PackageManager.ResolveInfoFlags.of(flags.toLong()))
     } else {
@@ -449,7 +497,10 @@ fun PackageManager.resolveActivityCompat(intent: Intent, flags: Int = 0): Resolv
         resolveActivity(intent, flags)
     }
 
-fun PackageManager.queryIntentActivitiesCompat(intent: Intent, flags: Int = 0): List<ResolveInfo> =
+fun PackageManager.queryIntentActivitiesCompat(
+    intent: Intent,
+    flags: Int = 0,
+): List<ResolveInfo> =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(flags.toLong()))
     } else {

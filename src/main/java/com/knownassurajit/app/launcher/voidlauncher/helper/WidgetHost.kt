@@ -13,15 +13,20 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.MainThread
+import androidx.compose.runtime.Immutable
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
 import com.knownassurajit.app.launcher.voidlauncher.data.WidgetInfo
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 
 /**
  * The widget host of the launcher. On Android 12 and later its views build the widget's view
@@ -29,8 +34,10 @@ import kotlinx.coroutines.withContext
  * the way the platform launcher hosts widgets). Before Android 12 there is no such option and the
  * views are applied on the main thread.
  */
-class VoidAppWidgetHost(context: Context, hostId: Int) : AppWidgetHost(context, hostId) {
-
+class VoidAppWidgetHost(
+    context: Context,
+    hostId: Int,
+) : AppWidgetHost(context, hostId) {
     init {
         Log.d(TAG, "widget_inflate mode=${if (asyncInflation) "async" else "main_thread"} sdk=${Build.VERSION.SDK_INT}")
     }
@@ -38,7 +45,7 @@ class VoidAppWidgetHost(context: Context, hostId: Int) : AppWidgetHost(context, 
     override fun onCreateView(
         context: Context,
         appWidgetId: Int,
-        appWidget: AppWidgetProviderInfo?
+        appWidget: AppWidgetProviderInfo?,
     ): AppWidgetHostView {
         val view = super.onCreateView(context, appWidgetId, appWidget)
         if (asyncInflation) view.setExecutor(WidgetInflateExecutor.instance)
@@ -66,7 +73,7 @@ internal object WidgetInflateExecutor {
                     Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                     runnable.run()
                 },
-                "void-widget-inflate"
+                "void-widget-inflate",
             ).apply { isDaemon = true }
         }
     }
@@ -98,19 +105,26 @@ object WidgetHostHolder {
     private var openScreens = 0
     private var hasPinned = false
     private var listening = false
+    private val holderScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var startListenJob: Job? = null
 
-    fun host(context: Context): AppWidgetHost =
-        host ?: VoidAppWidgetHost(context.applicationContext, HOST_ID).also { host = it }
+    fun host(context: Context): AppWidgetHost = host ?: VoidAppWidgetHost(context.applicationContext, HOST_ID).also { host = it }
 
     /** Whether a view of [appWidgetId] is ready to be shown in [context] at once. */
-    fun isReady(appWidgetId: Int, context: Context): Boolean =
-        views[appWidgetId]?.let { it.context === context && it.parent == null } == true
+    fun isReady(
+        appWidgetId: Int,
+        context: Context,
+    ): Boolean = views[appWidgetId]?.let { it.context === context && it.parent == null } == true
 
     /**
      * The view of [appWidgetId] for [context]: the kept one when it belongs to this context and is not
      * shown elsewhere (a closing Widgets screen may still hold it), otherwise a new one, which is kept.
      */
-    fun obtainView(context: Context, appWidgetId: Int, info: AppWidgetProviderInfo): AppWidgetHostView {
+    fun obtainView(
+        context: Context,
+        appWidgetId: Int,
+        info: AppWidgetProviderInfo,
+    ): AppWidgetHostView {
         views[appWidgetId]?.let { kept ->
             if (kept.context === context && kept.parent == null && kept.appWidgetInfo?.provider == info.provider) {
                 return kept
@@ -123,7 +137,12 @@ object WidgetHostHolder {
     }
 
     /** Sends [widthDp] x [heightDp] to the provider only when it differs from what [view] last got (each send re-renders it). */
-    fun applySize(view: AppWidgetHostView, appWidgetId: Int, widthDp: Int, heightDp: Int) {
+    fun applySize(
+        view: AppWidgetHostView,
+        appWidgetId: Int,
+        widthDp: Int,
+        heightDp: Int,
+    ) {
         val size = widthDp to heightDp
         if (appliedSizes[appWidgetId] == size && views[appWidgetId] === view) return
         WidgetLayoutHelper.applyHostSize(view, appWidgetId, widthDp, heightDp)
@@ -138,12 +157,29 @@ object WidgetHostHolder {
 
     fun onActivityStarted(context: Context) {
         activityStarted = true
-        hasPinned = Prefs.get(context).pinnedWidgets.isNotEmpty()
-        updateListening(context)
+        if (openScreens > 0) {
+            updateListening(context)
+            return
+        }
+        val appContext = context.applicationContext ?: context
+        startListenJob?.cancel()
+        startListenJob =
+            holderScope.launch {
+                val shouldListen =
+                    withContext(Dispatchers.IO) {
+                        val prefs = Prefs.get(appContext)
+                        prefs.enableWidgets && prefs.pinnedWidgets.isNotEmpty()
+                    }
+                if (!activityStarted) return@launch
+                hasPinned = shouldListen
+                updateListening(appContext)
+            }
     }
 
     fun onActivityStopped(context: Context) {
         activityStarted = false
+        startListenJob?.cancel()
+        startListenJob = null
         updateListening(context)
     }
 
@@ -154,7 +190,8 @@ object WidgetHostHolder {
 
     fun onScreenClosed(context: Context) {
         openScreens = (openScreens - 1).coerceAtLeast(0)
-        hasPinned = Prefs.get(context).pinnedWidgets.isNotEmpty()
+        val prefs = Prefs.get(context)
+        hasPinned = prefs.enableWidgets && prefs.pinnedWidgets.isNotEmpty()
         updateListening(context)
     }
 
@@ -162,6 +199,8 @@ object WidgetHostHolder {
     fun onActivityDestroyed(context: Context) {
         activityStarted = false
         openScreens = 0
+        startListenJob?.cancel()
+        startListenJob = null
         updateListening(context)
         views.clear()
         appliedSizes.clear()
@@ -184,8 +223,13 @@ object WidgetHostHolder {
      * thread, at the size the grid gives them, so opening Widgets only puts them on screen.
      */
     suspend fun prewarm(activity: Activity) {
-        val prefs = Prefs.get(activity)
-        if (!prefs.enableWidgets || prefs.pinnedWidgets.isEmpty() || !FeatureAvailability.isWidgetsAvailable(activity)) return
+        val appContext = activity.applicationContext ?: activity
+        val prefs =
+            withContext(Dispatchers.IO) {
+                val loaded = Prefs.get(appContext)
+                if (!loaded.enableWidgets || loaded.pinnedWidgets.isEmpty()) null else loaded
+            } ?: return
+        if (!FeatureAvailability.isWidgetsAvailable(activity)) return
         val started = SystemClock.elapsedRealtime()
         val pinned = withContext(Dispatchers.IO) { PinnedWidgetQuery.query(activity, prefs) }
         lastPinned = pinned.map { it.widget }
@@ -202,7 +246,7 @@ object WidgetHostHolder {
                     view,
                     entry.appWidgetId,
                     WidgetGrid.extentDp(span.columns, cellDp),
-                    WidgetGrid.extentDp(span.rows, cellDp)
+                    WidgetGrid.extentDp(span.rows, cellDp),
                 )
                 built++
             } catch (e: Exception) {
@@ -211,47 +255,67 @@ object WidgetHostHolder {
         }
         Log.d(TAG, "widget_prewarm built=$built ms=${SystemClock.elapsedRealtime() - started}")
     }
-
 }
 
 /** Waits until the main thread has nothing else to do, so pre-built work never takes a frame from the user. */
-private suspend fun awaitMainThreadIdle() = withContext(Dispatchers.Main) {
-    suspendCancellableCoroutine { continuation ->
-        val queue = Looper.getMainLooper().queue
-        val handler = MessageQueue.IdleHandler {
-            if (continuation.isActive) continuation.resume(Unit)
-            false
+private suspend fun awaitMainThreadIdle() =
+    withContext(Dispatchers.Main) {
+        suspendCancellableCoroutine { continuation ->
+            val queue = Looper.getMainLooper().queue
+            val handler =
+                MessageQueue.IdleHandler {
+                    if (continuation.isActive) continuation.resume(Unit)
+                    false
+                }
+            queue.addIdleHandler(handler)
+            continuation.invokeOnCancellation { queue.removeIdleHandler(handler) }
         }
-        queue.addIdleHandler(handler)
-        continuation.invokeOnCancellation { queue.removeIdleHandler(handler) }
     }
-}
 
 /** A pinned widget and the id it is bound to. */
-data class PinnedWidget(val widget: WidgetInfo, val appWidgetId: Int)
+@Immutable
+data class PinnedWidget(
+    val widget: WidgetInfo,
+    val appWidgetId: Int,
+)
 
 /** Reads the provider of every pinned, bound widget from the system, by widget id. Blocks: call it off the main thread. */
 object PinnedWidgetQuery {
     private const val TAG = "PinnedWidgetQuery"
 
-    fun query(context: Context, prefs: Prefs): List<PinnedWidget> {
+    fun query(
+        context: Context,
+        prefs: Prefs,
+    ): List<PinnedWidget> {
         return try {
             val manager = AppWidgetManager.getInstance(context)
             val pm = context.packageManager
             val appNames = HashMap<String, String>()
             val started = SystemClock.elapsedRealtime()
             val pinned = prefs.pinnedWidgets
-            val widgets = WidgetIds.parse(prefs.widgetAllocatedIds).mapNotNull { (key, id) ->
-                if (key !in pinned) return@mapNotNull null
-                val info = try { manager.getAppWidgetInfo(id) } catch (_: Exception) { null }
-                // A widget id the system no longer knows, or one now bound to another provider, is not shown.
-                if (info == null || info.provider.flattenToString() != key) return@mapNotNull null
-                val packageName = info.provider.packageName
-                val appName = appNames.getOrPut(packageName) {
-                    runCatching { pm.getApplicationLabel(pm.getApplicationInfoCompat(packageName, 0)).toString() }.getOrDefault(packageName)
+            val widgets =
+                WidgetIds.parse(prefs.widgetAllocatedIds).mapNotNull { (key, id) ->
+                    if (key !in pinned) return@mapNotNull null
+                    val info =
+                        try {
+                            manager.getAppWidgetInfo(id)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    // A widget id the system no longer knows, or one now bound to another provider, is not shown.
+                    if (info == null || info.provider.flattenToString() != key) return@mapNotNull null
+                    val packageName = info.provider.packageName
+                    val appName =
+                        appNames.getOrPut(packageName) {
+                            runCatching {
+                                pm
+                                    .getApplicationLabel(
+                                        pm.getApplicationInfoCompat(packageName, 0),
+                                    ).toString()
+                            }.getOrDefault(packageName)
+                        }
+                    PinnedWidget(WidgetInfo(provider = info, label = info.loadLabel(pm), appName = appName), id)
                 }
-                PinnedWidget(WidgetInfo(provider = info, label = info.loadLabel(pm), appName = appName), id)
-            }
             Log.d(TAG, "widget_pinned_loaded count=${widgets.size} ms=${SystemClock.elapsedRealtime() - started}")
             widgets
         } catch (e: Exception) {

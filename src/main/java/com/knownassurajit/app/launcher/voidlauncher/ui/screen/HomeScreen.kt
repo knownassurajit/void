@@ -86,6 +86,7 @@ import androidx.compose.ui.semantics.stateDescription
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
 import com.knownassurajit.app.launcher.voidlauncher.BuildConfig
 import com.knownassurajit.app.launcher.voidlauncher.HomeApp
+import com.knownassurajit.app.launcher.voidlauncher.HomeClockState
 import com.knownassurajit.app.launcher.voidlauncher.MainUiState
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
@@ -114,6 +115,7 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.rememberVoidMotionS
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeColor
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.resolve
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -219,6 +221,7 @@ private fun openScreenTimeDestination(context: android.content.Context) {
 @Composable
 fun HomeScreen(
     state: MainUiState,
+    clockStateFlow: StateFlow<HomeClockState>? = null,
     swipeGate: HomeSwipeGate = HomeSwipeGate.Open,
     onOpenApps: () -> Unit,
     onOpenSettings: () -> Unit,
