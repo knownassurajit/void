@@ -1,10 +1,15 @@
 package com.knownassurajit.app.launcher.voidlauncher.ui.theme
 
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.knownassurajit.app.launcher.voidlauncher.data.font.FontCatalog
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HomeStyleTest {
-
     @Test
     fun opacity_isClampedAndRecoversFromCorruptValues() {
         assertEquals(HomeStyle.MIN_OPACITY, HomeStyle.coerceOpacity(0f), 0f)
@@ -73,5 +78,86 @@ class HomeStyleTest {
         assertEquals(HomeColor.Custom(0xFF90CAF9.toInt()), HomeColor.parse("#90CAF9"))
         assertEquals("#90CAF9", HomeColor.parse("#90caf9").key)
         assertEquals(HomeColor.Default, HomeColor.parse("not-a-color"))
+    }
+
+    @Test
+    fun batteryStyle_usesBodySmallSizeNormalWeightBatteryTrackingAndTabularFigures() {
+        val typography = getTypography(FontCatalog.default, FontFamily.SansSerif)
+        val style = HomeStyle.batteryStyle(typography)
+        assertEquals(FontWeight.Normal, style.fontWeight)
+        assertEquals(typography.bodySmall.fontSize, style.fontSize)
+        assertEquals(HomeStyle.BATTERY_LETTER_SPACING_SP.sp, style.letterSpacing)
+        assertEquals(TABULAR_FIGURES_FEATURE, style.fontFeatureSettings)
+    }
+
+    @Test
+    fun homeStyles_useCentralizedLetterSpacingConstants() {
+        val typography = getTypography(FontCatalog.default, FontFamily.SansSerif)
+        assertEquals(HomeStyle.CLOCK_LETTER_SPACING_SP.sp, HomeStyle.clockStyle(typography, 1f, false, 700).letterSpacing)
+        assertEquals(HomeStyle.DATE_LETTER_SPACING_SP.sp, HomeStyle.dateStyle(typography, 1f).letterSpacing)
+        assertEquals(HomeStyle.SCREEN_TIME_LETTER_SPACING_SP.sp, HomeStyle.screenTimeStyle(typography, 1f).letterSpacing)
+        assertEquals(HomeStyle.APP_LABEL_LETTER_SPACING_SP.sp, HomeStyle.appLabelStyle(typography, 1f, 400).letterSpacing)
+        assertEquals(-1.5f, HomeStyle.CLOCK_LETTER_SPACING_SP, 0f)
+        assertEquals(2f, HomeStyle.DATE_LETTER_SPACING_SP, 0f)
+        assertEquals(1.5f, HomeStyle.SCREEN_TIME_LETTER_SPACING_SP, 0f)
+        assertEquals(-0.5f, HomeStyle.APP_LABEL_LETTER_SPACING_SP, 0f)
+        assertEquals(0.5f, HomeStyle.BATTERY_LETTER_SPACING_SP, 0f)
+        assertEquals(2f, HomeStyle.SUBTITLE_LETTER_SPACING_SP, 0f)
+    }
+
+    @Test
+    fun dimensAndAlphas_areValidAndSheetScrimComplementsCoveredByPanel() {
+        assertEquals(1f, VoidAlpha.sheetScrim + VoidAlpha.coveredByPanel, 0.0001f)
+
+        val alphas =
+            listOf(
+                VoidAlpha.disabled,
+                VoidAlpha.muted,
+                VoidAlpha.divider,
+                VoidAlpha.sheetScrim,
+                VoidAlpha.coveredByPanel,
+                VoidAlpha.homeDate,
+                VoidAlpha.homeScreenTime,
+                VoidAlpha.homeBattery,
+                VoidAlpha.homeDivider,
+                VoidAlpha.homeDragged,
+                VoidAlpha.homeDimmed,
+                VoidAlpha.dragHandle,
+                VoidAlpha.pillWash,
+                VoidAlpha.dropCellFill,
+                VoidAlpha.widgetSelectedDim,
+                VoidAlpha.widgetLifted,
+                VoidAlpha.ghost,
+            )
+        alphas.forEach { alpha ->
+            assertTrue("Alpha $alpha out of (0, 1]", alpha > 0f && alpha <= 1f)
+        }
+
+        val dimens =
+            listOf(
+                VoidDimens.segmentGap,
+                VoidDimens.hairlineDividerThickness,
+                VoidDimens.hairlineBorderWidth,
+                VoidDimens.dragHandleWidth,
+                VoidDimens.dragHandleHeight,
+                VoidDimens.widgetOutlineWidth,
+                VoidDimens.swatchSize,
+                VoidDimens.swatchSelectedBorderWidth,
+                VoidDimens.hueBarHeight,
+                VoidDimens.colorThumbRadius,
+                VoidDimens.colorThumbOuterRadius,
+                VoidDimens.hueThumbInset,
+                VoidDimens.homeVerticalPadding,
+                VoidDimens.screenTimeTopPadding,
+                VoidDimens.widgetPreviewCardHeight,
+                VoidDimens.widgetAutoScrollEdge,
+                VoidDimens.widgetHeaderFlingVelocity,
+                VoidDimens.widgetEditBarReserve,
+                VoidDimens.revealPullZoneHeight,
+                VoidDimens.revealHandleWidth,
+            )
+        dimens.forEach { dimen ->
+            assertTrue("Dimen $dimen must be positive", dimen > 0.dp)
+        }
     }
 }

@@ -486,4 +486,6 @@
     <string name="widget_already_added">Already added</string>
     <string name="notes_completed_header">Completed (%1$d)</string>
     <string name="notes_title_align_action">change title alignment</string>
+    <string name="loading">Loading</string>
+    <string name="drag_handle">Drag handle</string>
 </resources>

@@ -6,6 +6,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,13 +28,19 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.FontRepository
  */
 @Composable
 fun rememberFontResolution(appFont: String): FontResolution {
+    if (LocalInspectionMode.current) {
+        return remember(appFont) {
+            FontCatalog.resolve(appFont, gmsAvailable = false) { false }
+        }
+    }
     val context = LocalContext.current
     val repository = remember(context) { FontRepository.get(context) }
     // The provider check is a Binder call on the first-frame path: only a downloadable saved family needs it.
     val needsProvider = FontCatalog.needsProvider(appFont)
-    val gmsAvailable = remember(context, needsProvider) {
-        !needsProvider || FeatureAvailability.isGoogleFontsProviderAvailable(context)
-    }
+    val gmsAvailable =
+        remember(context, needsProvider) {
+            !needsProvider || FeatureAvailability.isGoogleFontsProviderAvailable(context)
+        }
     val downloadable = FontCatalog.find(appFont)?.takeIf { it.needsDownload && gmsAvailable }
 
     val states by repository.states.collectAsStateWithLifecycle()

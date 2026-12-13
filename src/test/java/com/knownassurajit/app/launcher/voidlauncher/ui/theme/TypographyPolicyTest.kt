@@ -1,5 +1,6 @@
 package com.knownassurajit.app.launcher.voidlauncher.ui.theme
 
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -15,20 +16,49 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TypographyPolicyTest {
-
     // A plain family keeps the tests off the Android font loader.
     private val family: FontFamily = FontFamily.Serif
 
-    private fun typography(id: String): Typography =
-        getTypography(requireNotNull(FontCatalog.find(id)), family)
+    private fun typography(id: String): Typography = getTypography(requireNotNull(FontCatalog.find(id)), family)
 
-    private fun Typography.roles(): List<TextStyle> = listOf(
-        displayLarge, displayMedium, displaySmall,
-        headlineLarge, headlineMedium, headlineSmall,
-        titleLarge, titleMedium, titleSmall,
-        bodyLarge, bodyMedium, bodySmall,
-        labelLarge, labelMedium, labelSmall
-    )
+    private fun Typography.roles(): List<TextStyle> =
+        listOf(
+            displayLarge,
+            displayMedium,
+            displaySmall,
+            headlineLarge,
+            headlineMedium,
+            headlineSmall,
+            titleLarge,
+            titleMedium,
+            titleSmall,
+            bodyLarge,
+            bodyMedium,
+            bodySmall,
+            labelLarge,
+            labelMedium,
+            labelSmall,
+        )
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    private fun Typography.emphasizedRoles(): List<TextStyle> =
+        listOf(
+            displayLargeEmphasized,
+            displayMediumEmphasized,
+            displaySmallEmphasized,
+            headlineLargeEmphasized,
+            headlineMediumEmphasized,
+            headlineSmallEmphasized,
+            titleLargeEmphasized,
+            titleMediumEmphasized,
+            titleSmallEmphasized,
+            bodyLargeEmphasized,
+            bodyMediumEmphasized,
+            bodySmallEmphasized,
+            labelLargeEmphasized,
+            labelMediumEmphasized,
+            labelSmallEmphasized,
+        )
 
     @Test
     fun oneFamily_drivesAllFifteenRoles() {
@@ -60,8 +90,16 @@ class TypographyPolicyTest {
     @Test
     fun monoFamily_dropsPositiveTracking_butKeepsNegative() {
         val mono = typography("inconsolata")
-        listOf(mono.titleMedium, mono.titleSmall, mono.bodyLarge, mono.bodyMedium, mono.bodySmall,
-            mono.labelLarge, mono.labelMedium, mono.labelSmall).forEach {
+        listOf(
+            mono.titleMedium,
+            mono.titleSmall,
+            mono.bodyLarge,
+            mono.bodyMedium,
+            mono.bodySmall,
+            mono.labelLarge,
+            mono.labelMedium,
+            mono.labelSmall,
+        ).forEach {
             assertEquals(0f, it.letterSpacing.value, 0f)
         }
         assertEquals(-0.25f, mono.displayLarge.letterSpacing.value, 0f)
@@ -111,5 +149,32 @@ class TypographyPolicyTest {
         val bundled = requireNotNull(FontCatalog.find("inter"))
         assertSame(FontFamilies.familyFor(bundled), getTypography(bundled).bodyLarge.fontFamily)
         assertSame(FontFamily.Default, getTypography(requireNotNull(FontCatalog.find("system"))).bodyLarge.fontFamily)
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Test
+    fun emphasizedRoles_followFamilyLineHeightAndTrackingPolicy() {
+        val base = typography("google_sans")
+        val tallSpec = requireNotNull(FontCatalog.find("hind"))
+        val tall = typography("hind")
+        assertEquals(15, base.emphasizedRoles().size)
+        base.emphasizedRoles().zip(tall.emphasizedRoles()).forEach { (b, t) ->
+            assertSame(family, t.fontFamily)
+            assertEquals(b.lineHeight.value * tallSpec.lineHeightScale, t.lineHeight.value, 0.001f)
+            assertTrue(t.fontWeight == FontWeight.Medium || t.fontWeight == FontWeight.Bold)
+        }
+        val mono = typography("inconsolata")
+        listOf(
+            mono.titleMediumEmphasized,
+            mono.titleSmallEmphasized,
+            mono.bodyLargeEmphasized,
+            mono.bodyMediumEmphasized,
+            mono.bodySmallEmphasized,
+            mono.labelLargeEmphasized,
+            mono.labelMediumEmphasized,
+            mono.labelSmallEmphasized,
+        ).forEach {
+            assertEquals(0f, it.letterSpacing.value, 0f)
+        }
     }
 }

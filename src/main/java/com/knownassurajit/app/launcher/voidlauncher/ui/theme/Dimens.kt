@@ -1,3 +1,5 @@
+@file:Suppress("ktlint:standard:property-naming")
+
 package com.knownassurajit.app.launcher.voidlauncher.ui.theme
 
 import androidx.compose.ui.unit.dp
@@ -7,8 +9,28 @@ object VoidDimens {
     val sectionSpacing = 16.dp
     val rowSpacing = 8.dp
     val compactSpacing = 4.dp
+    val segmentGap = 2.dp
+    val hairlineDividerThickness = 0.5.dp
+    val hairlineBorderWidth = 1.dp
+    val dragHandleWidth = 32.dp
+    val dragHandleHeight = 4.dp
+    val widgetOutlineWidth = 2.dp
+    val swatchSize = 36.dp
+    val swatchSelectedBorderWidth = 3.dp
+    val hueBarHeight = 28.dp
+    val colorThumbRadius = 10.dp
+    val colorThumbOuterRadius = 12.dp
+    val hueThumbInset = 2.dp
+    val homeVerticalPadding = 12.dp
+    val screenTimeTopPadding = 2.dp
     val widgetPreviewWidth = 72.dp
     val widgetPreviewHeight = 48.dp
+    val widgetPreviewCardHeight = 96.dp
+    val widgetAutoScrollEdge = 72.dp
+    val widgetHeaderFlingVelocity = 400.dp
+    val widgetEditBarReserve = 240.dp
+    val revealPullZoneHeight = 40.dp
+    val revealHandleWidth = 40.dp
     val fontStateIconSize = 24.dp
     val fontProgressStrokeWidth = 2.dp
 
@@ -79,6 +101,21 @@ object VoidAlpha {
     const val muted = 0.60f
     const val divider = 0.12f
 
-    /** Opacity of the screen under an open panel: one minus the Material 3 scrim of 0.32. */
+    /** Opacity of the Material 3 modal scrim and the screen under an open panel (`1 - sheetScrim`). */
+    const val sheetScrim = 0.32f
     const val coveredByPanel = 0.68f
+
+    const val homeDate = 0.87f
+    const val homeScreenTime = 0.45f
+    const val homeBattery = 0.40f
+    const val homeDivider = 0.25f
+    const val homeDragged = 0.90f
+    const val homeDimmed = 0.35f
+
+    const val dragHandle = 0.40f
+    const val pillWash = 0.18f
+    const val dropCellFill = 0.16f
+    const val widgetSelectedDim = 0.55f
+    const val widgetLifted = 0.30f
+    const val ghost = 0.92f
 }
