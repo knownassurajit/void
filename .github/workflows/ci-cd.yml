@@ -61,6 +61,9 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Run ktlint Check
+        run: ./gradlew ktlintCheck --no-daemon
+
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
@@ -81,7 +84,7 @@ jobs:
           echo "## Test & Lint Results" >> $GITHUB_STEP_SUMMARY
           echo "- Event: \`${{ github.event_name }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- Ref: \`${{ github.ref }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Single-variant OSS build: unit tests + lint" >> $GITHUB_STEP_SUMMARY
+          echo "- ✅ Single-variant OSS build: ktlint + unit tests + lint" >> $GITHUB_STEP_SUMMARY
           echo "- Reports are available in the workflow artifacts." >> $GITHUB_STEP_SUMMARY
 
   # ─────────────────────────────────────────────
@@ -124,6 +127,9 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+
+      - name: Run ktlint Check
+        run: ./gradlew ktlintCheck --no-daemon
 
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
@@ -389,6 +395,9 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
+
+      - name: Run ktlint Check
+        run: ./gradlew ktlintCheck --no-daemon
 
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon

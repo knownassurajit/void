@@ -2,14 +2,16 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ktlint)
 }
 
 android {
     namespace = "com.knownassurajit.app.launcher.voidlauncher"
     compileSdk {
-        version = release(37) {
-            minorApiLevel = 1
-        }
+        version =
+            release(37) {
+                minorApiLevel = 1
+            }
     }
 
     defaultConfig {
@@ -21,8 +23,8 @@ android {
         val major = 0
         val minor = 0
         val patch = 0
-        val build = 11
-        
+        val build = 12
+
         versionCode = major * 1_000_000 + minor * 10_000 + patch * 100 + build
         versionName = "$major.$minor.$patch.$build"
 
@@ -31,7 +33,29 @@ android {
 
     // Replaces the deprecated defaultConfig.resourceConfigurations (removed in a future AGP).
     androidResources {
-        localeFilters += listOf("en", "ar", "de", "es-rES", "es-rUS", "fr", "he", "hr", "hu", "in", "it", "ja", "nl", "pl", "pt-rBR", "ru-rRU", "sv", "tr", "uk", "zh")
+        localeFilters +=
+            listOf(
+                "en",
+                "ar",
+                "de",
+                "es-rES",
+                "es-rUS",
+                "fr",
+                "he",
+                "hr",
+                "hu",
+                "in",
+                "it",
+                "ja",
+                "nl",
+                "pl",
+                "pt-rBR",
+                "ru-rRU",
+                "sv",
+                "tr",
+                "uk",
+                "zh",
+            )
     }
 
     compileOptions {
@@ -52,14 +76,12 @@ android {
         }
     }
 
-
     buildFeatures {
         compose = true
         buildConfig = true
     }
 
     lint {
-        disable += listOf("FrequentlyChangingValue", "NullSafeMutableLiveData", "RememberInComposition", "AutoboxingStateCreation")
         abortOnError = true
         checkReleaseBuilds = false
     }
@@ -68,6 +90,14 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+composeCompiler {
+    if (project.findProperty("void.composeReports") == "true") {
+        val composeReportsDir = layout.buildDirectory.dir("compose_compiler")
+        reportsDestination.set(composeReportsDir)
+        metricsDestination.set(composeReportsDir)
     }
 }
 
@@ -92,6 +122,7 @@ dependencies {
     implementation(libs.navigationevent)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.kotlinx.collections.immutable)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.compose.ui.text.google.fonts)
