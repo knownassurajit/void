@@ -39,14 +39,15 @@ Settings
 
 ## Navigation & Motion
 
-- **Top-level Category Hub**: When entering Settings, users see a categorized list of cards with icons, titles, descriptive subtitles, and navigation chevrons.
-- **Drill-down**: Tapping any category transitions into its dedicated sub-screen with a top app bar containing a Back button and category title.
+- **Top-level Category Hub**: When entering Settings, users see a categorized list of `SegmentedListItem` cards with icons, titles, descriptive subtitles, and navigation chevrons.
+- **Drill-down**: Tapping any category transitions into its dedicated sub-screen with a `CategoryDetailHeader` containing a `FilledTonalIconButton` back button and emphasized category title; the `HOME_SCREEN` detail view uses a `LazyColumn` with `contentType` hints.
+- **Pickers & Dialogs**: Action pickers and dialogs (`SwipeActionSelector`, `DeveloperInfoDialog`, and `SettingsAppPickerSheet` with `BottomSheetDefaults.DragHandle()` and `LoadingIndicator`) use Material 3 Expressive `SegmentedListItem` rows.
 - **Back Handling**:
-  - Tapping the back button or pressing hardware/predictive back in a category sub-screen returns to the Category Hub.
+  - Tapping the back button or pressing hardware/predictive back (`NavigationBackHandler`) in a category sub-screen returns to the Category Hub.
   - Active search is dismissed first on back.
   - On the Category Hub, back returns to the launcher Home screen.
   - In-screen swipe to back (`screenBackSwipe`) respects category nesting.
 - **Global Search**:
-  - Typing in the search field activates search mode, evaluating terms across all categories simultaneously.
-  - Search results display matching sections grouped by category header.
+  - Typing in the search field activates search mode, evaluating terms across all categories simultaneously via memoized `evaluateSettingsSearch` (without re-evaluating search predicates across unrelated recompositions).
+  - Search results render in a `LazyColumn` grouped by category header.
   - Clearing the search field seamlessly restores the category view.

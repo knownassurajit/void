@@ -33,7 +33,7 @@
 - **Integrated Quick Notes**: Fast, text-based checklist with stars, reminders and undoable swipe-to-delete; long-press a note for edit, reminder, copy, share and delete.
 - **Widget Grid**: A full-screen 4-column grid with no top bar: drag down or tap the strip at the top to bring in the header (title, Add widget), hold a widget in the picker and drag it onto the grid, and tap and hold a pinned widget to move it, change its width and height with labelled buttons, or remove it. Widgets are kept live and built ahead of time, so they are on screen as soon as Widgets opens. See [`docs/features/widgets.md`](docs/features/widgets.md).
 - **Granular Home Styling**: Per-block (clock, home apps) size, weight, any color (spectrum picker, hex codes, theme colors) and opacity, plus spacing, side margins and the clock/apps split, with a live preview in Settings.
-- **Material 3 Expressive**: Expressive theme, motion, shapes and type; segmented Settings and Notes; connected button groups.
+- **Material 3 Expressive**: `material3` `1.5.0` Expressive APIs throughout — `MaterialExpressiveTheme`, expressive motion scheme and shapes, emphasized typography roles, `SegmentedListItem` (`ListItemDefaults.segmentedShapes`), `ButtonDefaults.shapes()`, `FilledTonalIconButton`, `FilledTonalIconToggleButton`, `FilledTonalButton`, M3 `TimePickerDialog`, `BottomSheetDefaults.DragHandle()`, `LoadingIndicator` / `ContainedLoadingIndicator`, and connected button groups (`ButtonGroupDefaults.ConnectedSpaceBetween`), backed by `31` `@Preview` functions across `19` UI files.
 - **Deep Android 15 Integration**: Full support for Private Space, allowing you to access hidden and secure apps directly from the drawer.
 - **Digital Wellbeing**: Today's screen time sits under the clock, and the app library can show each app's usage next to its name (Settings → Home screen → Screen time: show on Home, show in app library, usage access status and the size of the Home line). Both read the same usage-access data, so the per-app figures add up to the total; nothing is shown or queried until usage access is allowed.
 - **Fluid Gestures**: Swipe up for apps, swipe down for the in-app notification list (toggle in Settings), and custom left/right actions. Panels move the way you swipe: swipe right and the panel slides in from the left edge, swipe up and the drawer rises from the bottom, while Home follows your finger and moves the same way underneath. Letting go after 56 dp or a quick flick opens it, moving back cancels it, swipes that start right at a screen edge work, and an app set as a swipe action opens at once while Home carries the swipe on, pushed aside and dimmed (Android 11 and earlier also slide the app in from the same side). Motion uses Material 3 spring physics that the animation-speed setting scales. The system back gesture (Android 14+) shows the Material predictive-back preview on every screen, and a swipe inside a screen toward its edge also leaves it (56 dp or a quick flick). See [`docs/architecture/motion.md`](docs/architecture/motion.md).
@@ -65,12 +65,16 @@ graph TD
 
 VOID Launcher leverages the latest Android development stack for maximum performance and a minimal footprint.
 
-- **UI Framework**: [Jetpack Compose](https://developer.android.com/compose) with [Material 3 Expressive](https://m3.material.io/) (`material3` 1.5.0 on Compose BOM `2026.12.00`), lifecycle-aware `collectAsStateWithLifecycle`, and `androidx.navigationevent` predictive back handling.
+- **UI Framework**: [Jetpack Compose](https://developer.android.com/compose) with [Material 3 Expressive](https://m3.material.io/) (`material3` `1.5.0` on Compose BOM `2026.12.00`), `kotlinx-collections-immutable` `0.5.2`, `@Immutable` UI/data models, lifecycle-aware `collectAsStateWithLifecycle()`, and `androidx.navigationevent` predictive back handling (`NavigationBackHandler`).
 - **Programming Language**: 100% Kotlin (targeting JDK 17 / Android SDK 37, using `java.time` and API 33+ `PackageManager` typed-flags compat helpers).
-- **State Management**: Clean Architecture with Single-Activity (`MainActivity`) and `ViewModel` state holders using Kotlin Coroutines and `StateFlow`.
+- **State Management & Performance**: Single-Activity (`MainActivity`) with `ViewModel` state holders, Kotlin Coroutines, and `StateFlow`:
+  - **Clock Isolation**: `HomeClockState` (`MainUiViewModel.clockState`) isolates clock/date/battery/screen-time ticks so updates only recompose leaf composables in `HomeScreen` and pause when unsubscribed.
+  - **Notification Pipeline**: `NotificationService.notificationsState` is collected route-scoped in `NotificationPanelRoute` (avoiding root recomposition) and serialized onto a conflated `Channel` on `Dispatchers.Default`, while `NotificationSummaryViewModel` batches local text extraction on `Dispatchers.Default`.
+  - **App Cache & Drawer**: `AppCacheManager` uses `syncIfNeeded` (dirty flag + 5-minute interval throttling) with atomic `kotlinx.serialization` persistence (`apps_cache.json`), and `AppDrawerViewModel` provides pre-indexed search with Unicode Collator-order grouping.
+  - **Notes, Settings & Widgets**: `NoteRepository` runs JSON parsing and persistence off the main thread on `Dispatchers.IO` under a `Mutex`; `SettingsScreen` renders long sections and search results in `LazyColumn` with memoized search (`evaluateSettingsSearch`); `WidgetsScreen` caches decoded `ImageBitmap` picker previews in an `LruCache` (`WidgetsViewModel.previewBitmapFor`) with isolated `WidgetDragState`.
 - **Notification Processing**: Deterministic summaries run entirely on-device without an AI service or network request.
 - **Background Tasks**: Powered by `WorkManager` for reliable, low-impact operations including note reminders and weekly network-connected library/font refreshes (`LibraryUpdateScheduler` / `LibraryUpdateWorker`).
-- **Persistence**: Hybrid approach using `SharedPreferences` and JSON for lightweight, fast data access.
+- **Persistence**: Hybrid approach using `SharedPreferences` (accessed solely through `Prefs.kt`, with `Prefs.homeAppsVersion` for atomic slot tracking) and atomic `kotlinx.serialization` JSON files for lightweight, fast data access.
 
 ---
 
@@ -96,18 +100,45 @@ cd void
 
 Output APKs land under `build/outputs/apk/debug/` or `build/outputs/apk/release/`.
 
-### Testing
+### Environment & Configuration
+
+- **Single-Variant OSS Build**: `src/main` is the sole runtime source set (`applicationId = "com.knownassurajit.app.launcher.voidlauncher"`, `.debug` suffix on debug builds). Platform capabilities (Widgets, Private Space, Notification Listener, Google Fonts provider) are gated at runtime via `FeatureAvailability` rather than build flavors.
+- **SDK & Toolchain**: Gradle `9.9.4`, AGP `9.5.3`, Kotlin `2.5.0`, `minSdk = 26`, `compileSdk`/`targetSdk = 37` (`minorApiLevel = 1`), JDK `17`.
+- **Local Setup**: Ensure Android SDK Platform 37 is installed (`ANDROID_HOME` or `local.properties` `sdk.dir=...`). No API keys or `.env` files are required for local debug or release builds.
+
+### Testing & Static Analysis
 
 ```bash
+# Code formatting check (ktlint)
+./gradlew ktlintCheck
+
+# Unit tests (58 suites, 585 tests)
 ./gradlew testDebugUnitTest
+
+# Android Lint
 ./gradlew lintDebug
-# with a device/emulator:
+
+# Compose compiler stability & skippability reports (build/compose_compiler/)
+./gradlew compileReleaseKotlin -Pvoid.composeReports=true
+
+# Instrumentation tests (with a connected device or emulator)
 ./gradlew connectedDebugAndroidTest
 ```
 
-See [`docs/`](docs/) for architecture, features, settings, testing guides, and bug fix notes.
+> **Static Analysis Note**: `ktlintCheck` and `lintDebug` are enforced in CI. `detekt` is omitted because `detekt 1.23.8` is incompatible with Kotlin `2.5.0` / AGP `9.5.3`.
+
+See [`docs/`](docs/) for architecture, features, settings, testing guides, [performance benchmarks](docs/testing/performance.md), and bug fix notes.
+
+### Troubleshooting
+
+- **Missing SDK 37 / Build Tools**: Install Android SDK Platform 37 and recent Build-Tools via Android Studio SDK Manager (`sdkmanager`), and verify `JAVA_HOME` points to JDK 17.
+- **Play Services / Font Download Instrumentation Tests**: `FontProviderInstrumentedTest` skips the network font download test unless Play Services is present and `-Pandroid.testInstrumentationRunnerArguments.allowFontDownload=true` is passed.
+- **Permission-Gated Panels**: Notification panels and per-app screen time remain empty until **Notification access** or **Usage access** is granted in Android Settings; VOID re-checks permissions on resume.
+- **Transition Jank in Debug Builds**: Debug builds disable R8/minification and omit AOT baseline profiles; verify startup and transition performance on `assembleRelease`.
 
 ### Known limitations
+
+- **`detekt` static analysis is omitted.** `detekt 1.23.8` is incompatible with Kotlin `2.5.0` and AGP `9.5.3`; formatting and static checks are enforced via `./gradlew ktlintCheck` and `./gradlew lintDebug` in CI instead.
 
 - **Downloadable fonts need Google Play services.** The 29 Google Fonts families are fetched by the Play services font provider, not by VOID's own code. Without it, or offline before the first download, those families are unavailable and the picker says so; the six bundled families and the system font always work. A saved downloadable font renders in the default font until its download has finished in the current session.
 - **Swipes inside a screen only close it from regions that do not scroll or slide.** A swipe toward a screen's edge closes it from headers, gaps and empty areas, but the drawer, the notification list and Settings lists scroll instead, and a note row slides to delete. The system back gesture (a preview of the screen underneath on Android 14+), the Back key and TalkBack's back or Dismiss action are the reliable ways out of scrolling screens. See [`docs/architecture/motion.md`](docs/architecture/motion.md).
@@ -122,20 +153,20 @@ See [`docs/`](docs/) for architecture, features, settings, testing guides, and b
 
 ---
 
-## 🔄 CI/CD
+## 🔄 CI/CD & Release Flow
 
-Three workflows cover the branch pipeline, each scoped to a single concern:
+Two workflows cover the branch pipeline, each scoped to a single concern:
 
 | File | Trigger | Purpose |
 |---|---|---|
 | `.github/workflows/ci-cd.yml` | push to `develop`/`master`, PRs targeting `master` | develop/master pipeline (see below) |
-| `.github/workflows/stage.yml` | push to `stage` | debug build → GitHub pre-release (unchanged, split out verbatim from the old `build.yml`) |
+| `.github/workflows/stage.yml` | push to `stage` | debug build → GitHub pre-release (`actions/setup-java` `6.3.0`) |
 
 **`ci-cd.yml` jobs:**
-- **`test`** — `testDebugUnitTest` + `lintDebug`, containerized (`eclipse-temurin:17-jdk-jammy`). Runs on every push to `develop`/`master` and on every pull request targeting `master`.
-- **`debug-release`** (push to `develop` only, needs `test`) — re-runs tests/lint, then builds and uploads a debug APK as a GitHub pre-release tagged `develop-v$version-$run_number`.
-- **`pr-summary`** (pull requests targeting `master`, needs `test`) — re-runs checks and posts a `$GITHUB_STEP_SUMMARY` plus a sticky PR comment with test/lint results and a changelog preview since the last stable release tag.
-- **`stable-release`** (push to `master` only, needs `test`) — **the single release path**: unit tests + lint, `assembleRelease` + `bundleRelease`, signs via `r0adkll/sign-android-release@v1` (the only signing step — no unused keystore-decode step), renames to `void-release-v$version.{apk,aab}`, creates/pushes a `release/void/$version` branch for rollback tracking, publishes a GitHub stable release tagged `v$version`, and optionally publishes to the Google Play internal track.
+- **`test`** — `./gradlew ktlintCheck`, `./gradlew testDebugUnitTest`, and `./gradlew lintDebug`, containerized (`eclipse-temurin:17-jdk-jammy`). Runs on every push to `develop`/`master` and on every pull request targeting `master`.
+- **`debug-release`** (push to `develop` only, needs `test`) — re-runs `ktlintCheck`, unit tests, and lint, then builds and uploads a debug APK as a GitHub pre-release tagged `develop-v$version-$run_number`.
+- **`pr-summary`** (pull requests targeting `master`, needs `test`) — re-runs unit tests and lint, then posts a `$GITHUB_STEP_SUMMARY` plus a sticky PR comment with test/lint results and a changelog preview since the last stable release tag.
+- **`stable-release`** (push to `master` only, needs `test`) — **the single release path**: runs `ktlintCheck`, unit tests, and lint, builds `assembleRelease` + `bundleRelease`, signs via `r0adkll/sign-android-release@v1` (the only signing step — no unused keystore-decode step), renames to `void-release-v$version.{apk,aab}`, creates/pushes a `release/void/$version` branch for rollback tracking, publishes a GitHub stable release tagged `v$version`, and optionally publishes to the Google Play internal track.
 
 Jobs run inside `container: image: eclipse-temurin:17-jdk-jammy`; each job installs `unzip`/`curl`/`git` via `apt-get` and sets up the Android SDK with `android-actions/setup-android@v3` before invoking Gradle.
 

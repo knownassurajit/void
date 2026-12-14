@@ -21,7 +21,7 @@ The Widgets screen opens as a plain, full-screen grid: there is no top bar. The 
 
 ## Customizing a widget: tap and hold
 
-1. **Tap and hold** a widget (a still finger for the long-press time). It gives a haptic tick and the screen goes into customize mode: the widget rises a little and gets a primary outline, the other widgets dim, the grid cells are outlined, and the **edit bar** slides up from the bottom edge. Nothing is drawn on the widget itself. The bar names the widget ("Customize Weather") and holds every action as a labelled control. A widget under the bar is scrolled clear of it.
+1. **Tap and hold** a widget (a still finger for the long-press time). It gives a haptic tick and the screen goes into customize mode: the widget rises a little and gets a primary outline, the other widgets dim, the grid cells are outlined, and the **edit bar** (`WidgetEditBar`) slides up from the bottom edge. Nothing is drawn on the widget itself. The bar names the widget ("Customize Weather") and holds every action as a labelled control (`ButtonDefaults.shapes()`, `IconButtonDefaults.shapes()`, and `ButtonGroupDefaults.ConnectedSpaceBetween` for step controls). A widget under the bar is scrolled clear of it.
 2. **Move**: drag the widget, in the same touch as the long press or in a new one. A snapshot of the real widget follows the finger, the cell it will land on (the free one nearest to it) is highlighted, the grid scrolls when the finger is near its top or bottom edge, and the edit bar steps aside while the widget is held.
 3. **Resize**: the bar's **Width** and **Height** rows show the size in cells with a − and a + button. A step is one cell; a button is disabled when the widget's app does not allow that direction (`AppWidgetProviderInfo.resizeMode`), at one cell, at the edge of the grid, or when the cells it would take hold another widget (`WidgetGrid.resizeSteps`). A widget that cannot be resized says so instead. The first design used handles on the widget's edges and a dot in its corner; on a device the dot was not understood as a handle, and a handle on the widget competes with the widget's own content for the finger.
 4. **Settings** (only when the widget has a configure screen; kept only after it succeeds), **Remove** (asks to confirm) and **Done** are buttons in the bar. Done, a tap beside the widgets, or Back leaves customize mode (Back does not leave the screen while a widget is picked). While a widget is picked, a tap on another one picks that one instead of opening its app.
@@ -30,7 +30,7 @@ TalkBack and switch users get the same without gestures: each widget has a **Cus
 
 Other rules:
 
-- Pin / unpin providers; the picker marks already-pinned providers with a check and groups previews by app in a horizontal row (native preview drawable, not text-only).
+- Pin / unpin providers; the picker modal sheet uses `BottomSheetDefaults.DragHandle()`, shows `ContainedLoadingIndicator` while loading providers (the grid itself shows `LoadingIndicator` on initial empty load), marks already-pinned providers with a check, and groups previews by app in a horizontal row (off-thread decoded `ImageBitmap` previews, not text-only).
 - Default span uses the **on-screen cell size**, not a fixed 70dp cell.
 - Reorder pinned widgets (`Prefs.widgetOrder`).
 - Hosted widgets use `updateAppWidgetOptions` / `updateAppWidgetSize` so RemoteViews get the grid cell bounds.
@@ -59,7 +59,7 @@ Widgets show on the first frame of the screen, already drawn:
 
 Also:
 
-- Screen positions used while dragging are plain fields, not Compose state, so scrolling and dragging never recompose the widget host views.
+- Screen positions used while dragging live in an isolated `WidgetDragState` holder with plain fields (not Compose state driving the grid), so scrolling and dragging never recompose `WidgetsScreen`, `WidgetGridCanvas`, or the widget host views.
 - A long press lifts a widget only if the finger stays within the touch slop; a moving finger scrolls the grid or the widget.
-- Provider previews are decoded on demand per picker card and cached (`WidgetsViewModel.previewFor`).
+- Provider previews are decoded off the main thread to bounded `ImageBitmap`s per picker card and cached in an `LruCache` (`WidgetsViewModel.previewBitmapFor`), replacing `AndroidView { ImageView }` thumbnails.
 - The widget glide, the picker and the edit bar use `MaterialTheme.motionScheme`, which follows the animation-speed setting (`SpeedScaledMotionScheme`).

@@ -73,4 +73,10 @@ ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest \
 
 The provider tests skip themselves on images without Play services. Airplane-mode, offline-reuse, Bold-text, and no-Play-services behaviour are manual checks in `manual-checklist.md`.
 
-CI runs unit + lint always; connected tests when an emulator/device is available.
+## Latest AVD Verification Summary (`emulator-5554`)
+
+- **Default Full Run** (`ANDROID_SERIAL=emulator-5554 ./gradlew connectedDebugAndroidTest`): **55 tests — 52 passed, 2 pre-existing failures, 1 skipped** (`LauncherSmokeTest.clockToggle_doesNotCollapseOrWipeHomeApps` requires `>= 6` filled home slots in `Prefs`; `RevealHeaderInstrumentedTest.aPullOnTheContentNeverOpensTheHeader` is a pre-existing failure; `FontProviderInstrumentedTest.downloadableFont_loadsFully_andCoversTheSample` skips without `allowFontDownload=true`).
+- **Targeted Font Download Run** (`-Pandroid.testInstrumentationRunnerArguments.allowFontDownload=true`): **3/3 passed** on `FontProviderInstrumentedTest`.
+- **Benchmarks**: See [`docs/testing/performance.md`](performance.md) for measured cold-start latency, `gfxinfo` frame-time percentiles, and Compose compiler stability reports on `emulator-5554`.
+
+CI runs `ktlintCheck` + unit tests + Android Lint always; connected tests when an emulator/device is available.

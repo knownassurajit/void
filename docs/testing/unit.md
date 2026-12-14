@@ -1,10 +1,28 @@
-# Unit tests
+# Unit tests & static analysis
 
 ```bash
+# Formatting check (ktlint)
+./gradlew ktlintCheck
+
+# Unit tests (58 suites, 585 tests)
 ./gradlew testDebugUnitTest
+
+# Android Lint
+./gradlew lintDebug
+
+# Compose compiler stability & skippability reports (build/compose_compiler/)
+./gradlew compileReleaseKotlin -Pvoid.composeReports=true
 ```
 
-## Coverage targets
+> **`detekt` status**: `detekt` is omitted because `detekt 1.23.8` is incompatible with Kotlin `2.5.0` / AGP `9.5.3`. `./gradlew ktlintCheck` and `./gradlew lintDebug` are enforced in CI.
+
+## Coverage targets (58 suites, 585 tests)
+
+- `NoteRepositoryTest` — `NoteStore` JSON encoding/decoding, malformed element resilience, sorting order, `Mutex`-serialized async mutations (`addNoteAsync`, `toggleCompleteAsync`, `toggleStarredAsync`, `deleteNoteAsync`, `restoreNoteAsync`, `updateNoteTextAsync`, `updateNoteReminderAsync`), and shared singleton coherence
+- `AppCacheManagerTest` — `syncIfNeeded` dirty-flag and 5-minute interval throttling, `kotlinx.serialization` `CachedAppEntry` round-tripping, atomic cache file replacement, and `Mutex`-serialized cold-init vs `markDirty()` concurrency
+- `NotificationSummaryViewModelTest` — `Dispatchers.Default` batching, `250 ms` debounce, snapshot-scoped dismissal tracking under `Mutex`, and re-emission race prevention
+- `CoreChallengerProbeTest` — boundary probes across `NoteStore`, `Prefs.swapAppLocations`, `AppCacheManager` init/sync races, and `AppDrawerViewModel` Unicode bucket keys & duplicate key disambiguation
+- `UiChallengerProbeTest` — Compose/UI-state boundary probes across `HomeScreen` (`isClockSectionEnabled`), `SettingsScreen` (`evaluateSettingsSearch`), `NotificationSummaryViewModel`, and `AppDrawerViewModel` (`disambiguateKeys`)
 
 - `HomeAppsCap` — missing `MAX_HOME_APPS` plus filled slots must not collapse to 4
 - `NavTravelTest` — for every `PanelEdge` the panel enters from that edge and the covered screen moves the same physical way as the panel during a push (regression for Home sliding against the incoming panel), the four offsets `NavMotion` slides with (`enterStart`, `exitEnd`, `popEnterStart`, `popExitEnd`), a pop is the push played backwards, parallax fractions, `None` has no translation
@@ -45,5 +63,10 @@
 - `WidgetGridTest` — cell placement, overlaps, the nearest free cell, resolving saved layouts, fitting a resize, `moved` (one deliberate step for a screen reader: a free neighbouring cell, never off the grid or onto another widget) and `resizeSteps` (one cell each way that fits, only the directions the provider allows, never off the grid, under one cell or onto another widget)
 - `SummaryBulletsTest` — the points of a notification summary: one per line, a leading `•`, `*` or `-` dropped only when it stands alone (a sign or emphasis touching the text stays), blank lines, spaces and a lone marker ignored, CRLF line endings
 - Widget id / order parse helpers where extracted
+
+- `LibraryUpdateSchedulerTest`, `LibraryUpdateWorkerTest` — weekly `WorkManager` sync scheduling and worker execution
+- `NoteReminderSchedulerTest` — exact vs inexact alarm scheduling and request code stability
+- `MainUiStateTest` — `HomeClockState` isolation and `MainUiState` invariants
+- `HomeLayoutHelperTest`, `WidgetBindHelperTest`, `WidgetLayoutHelperTest`, `SwipeSideMigrationTest`, `SettingsCategoryTest`, `SwipeActionChoicesTest`, `AppDrawerScrollTest`, `HomeStyleTest` — layout math, widget binding/layout helpers, swipe side migration, settings hierarchy/search, and drawer scroll behavior
 
 Add a regression test for every bug fix affecting pure logic.
