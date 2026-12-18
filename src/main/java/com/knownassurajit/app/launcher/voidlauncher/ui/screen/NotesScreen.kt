@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,10 +21,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material.icons.outlined.CheckBox
@@ -35,19 +38,21 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
@@ -100,8 +105,10 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.NoteReminderScheduler
 import com.knownassurajit.app.launcher.voidlauncher.helper.resolveActivityCompat
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.PanelMessage
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidPanelTitle
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSearchBarDefaults
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSectionDivider
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.dismissDirection
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.panelTitlePadding
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.screenBackSwipe
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.SwipeAxis
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.LocalPanelEdge
@@ -409,12 +416,7 @@ internal fun NotesContent(
                 .imePadding()
                 .screenBackSwipe(onBack),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing),
-        ) {
+        Column(modifier = Modifier.fillMaxSize()) {
             // A tap on the title moves it to the next alignment; a screen reader hears what the tap does.
             VoidPanelTitle(
                 text = stringResource(R.string.notes_title),
@@ -424,9 +426,9 @@ internal fun NotesContent(
                         Gravity.END -> Arrangement.End
                         else -> Arrangement.Start
                     },
+                modifier = Modifier.panelTitlePadding(),
                 titleModifier = Modifier.clickable(onClickLabel = alignTitleLabel, onClick = onToggleTitleAlignment),
             )
-            VoidSectionDivider(modifier = Modifier.padding(vertical = VoidDimens.rowSpacing))
             OutlinedTextField(
                 value = newNoteText,
                 onValueChange = onNewNoteTextChange,
@@ -437,16 +439,29 @@ internal fun NotesContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
-                modifier = Modifier.fillMaxWidth(),
+                trailingIcon =
+                    if (newNoteText.isNotBlank()) {
+                        {
+                            IconButton(
+                                onClick = onAddNote,
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Add,
+                                    contentDescription = stringResource(R.string.note_add_button),
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = VoidDimens.screenPadding),
                 singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge,
-                colors =
-                    OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.outline,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    ),
+                shape = VoidSearchBarDefaults.shape(),
+                colors = VoidSearchBarDefaults.colors(),
                 textStyle =
                     MaterialTheme.typography.bodyLarge.copy(
                         color = MaterialTheme.colorScheme.onSurface,
@@ -463,11 +478,23 @@ internal fun NotesContent(
                     modifier =
                         Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .padding(horizontal = VoidDimens.screenPadding),
                 )
             } else {
+                val listState = rememberLazyListState()
+                if (listState.canScrollBackward) {
+                    VoidSectionDivider(modifier = Modifier.padding(horizontal = VoidDimens.screenPadding))
+                }
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.weight(1f),
+                    contentPadding =
+                        PaddingValues(
+                            start = VoidDimens.screenPadding,
+                            end = VoidDimens.screenPadding,
+                            bottom = VoidDimens.sectionBottomSpacer,
+                        ),
                     verticalArrangement = Arrangement.spacedBy(VoidDimens.segmentGap),
                 ) {
                     noteGroup(
@@ -488,7 +515,7 @@ internal fun NotesContent(
                                     Modifier
                                         .animateItem()
                                         .padding(
-                                            start = VoidDimens.sectionSpacing,
+                                            start = VoidDimens.cardPadding,
                                             top = VoidDimens.sectionSpacing,
                                             bottom = VoidDimens.rowSpacing - VoidDimens.segmentGap,
                                         ).semantics { heading() },
@@ -658,7 +685,7 @@ private fun NoteOptionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
         NoteOptionsSheetContent(
@@ -755,6 +782,7 @@ private fun noteActionPresentation(
         NoteAction.Delete -> Icons.Outlined.DeleteOutline to stringResource(R.string.delete_note)
     }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoteEditDialog(
     note: NoteItem,
@@ -765,38 +793,32 @@ private fun NoteEditDialog(
     val trimmed = text.trim()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.note_edit_title)) },
+        title = { Text(stringResource(R.string.note_edit_title), style = MaterialTheme.typography.titleLargeEmphasized) },
         text = {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
-                colors =
-                    OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.outline,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        focusedContainerColor = MaterialTheme.colorScheme.surface,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    ),
+                colors = VoidSearchBarDefaults.colors(),
                 textStyle = MaterialTheme.typography.bodyLarge,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (trimmed.isNotEmpty()) onSave(trimmed) }),
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(trimmed) }, enabled = trimmed.isNotEmpty()) {
+            TextButton(onClick = { onSave(trimmed) }, enabled = trimmed.isNotEmpty(), shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
 
 /** Date first, then time; [onReminderSet] gets the chosen moment in epoch milliseconds. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NoteReminderDialogs(
     note: NoteItem,
@@ -816,10 +838,11 @@ private fun NoteReminderDialogs(
                 TextButton(
                     onClick = { selectedDateMillis = datePickerState.selectedDateMillis },
                     enabled = datePickerState.selectedDateMillis != null,
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.next)) }
             },
             dismissButton = {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.cancel)) }
             },
         ) {
             DatePicker(state = datePickerState)
@@ -833,11 +856,12 @@ private fun NoteReminderDialogs(
                     onClick = {
                         onReminderSet(reminderTriggerTime(pickedDate, timePickerState.hour, timePickerState.minute))
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) { Text(stringResource(R.string.set_reminder)) }
             },
             title = { Text(stringResource(R.string.set_time)) },
             dismissButton = {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.cancel)) }
             },
         ) {
             TimePicker(state = timePickerState)

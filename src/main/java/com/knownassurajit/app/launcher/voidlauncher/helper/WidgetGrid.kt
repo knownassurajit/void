@@ -8,21 +8,38 @@ import kotlin.math.roundToInt
  * fits, and where a dropped widget lands. Pure (no Android types) so every rule is JVM-testable.
  */
 object WidgetGrid {
+    data class Cell(
+        val column: Int,
+        val row: Int,
+    )
 
-    data class Cell(val column: Int, val row: Int)
-
-    data class Placement(val key: String, val cell: Cell, val span: WidgetSpan) {
+    data class Placement(
+        val key: String,
+        val cell: Cell,
+        val span: WidgetSpan,
+    ) {
         val endColumn: Int get() = cell.column + span.columns
         val endRow: Int get() = cell.row + span.rows
     }
 
-    fun overlaps(a: Placement, b: Placement): Boolean =
-        a.cell.column < b.endColumn && b.cell.column < a.endColumn &&
-            a.cell.row < b.endRow && b.cell.row < a.endRow
+    fun overlaps(
+        a: Placement,
+        b: Placement,
+    ): Boolean =
+        a.cell.column < b.endColumn &&
+            b.cell.column < a.endColumn &&
+            a.cell.row < b.endRow &&
+            b.cell.row < a.endRow
 
     /** [candidate] lies inside the columns and covers no other widget; its own old placement is ignored. */
-    fun fits(others: List<Placement>, candidate: Placement, columns: Int = WidgetLayoutHelper.GRID_COLUMNS): Boolean =
-        candidate.cell.column >= 0 && candidate.cell.row >= 0 && candidate.endColumn <= columns &&
+    fun fits(
+        others: List<Placement>,
+        candidate: Placement,
+        columns: Int = WidgetLayoutHelper.GRID_COLUMNS,
+    ): Boolean =
+        candidate.cell.column >= 0 &&
+            candidate.cell.row >= 0 &&
+            candidate.endColumn <= columns &&
             others.none { it.key != candidate.key && overlaps(it, candidate) }
 
     /** Rows the grid needs to show every placement. */
@@ -33,7 +50,7 @@ object WidgetGrid {
         others: List<Placement>,
         key: String,
         span: WidgetSpan,
-        columns: Int = WidgetLayoutHelper.GRID_COLUMNS
+        columns: Int = WidgetLayoutHelper.GRID_COLUMNS,
     ): Cell {
         val fitted = WidgetLayoutHelper.clampSpan(span, columns)
         // Below every widget there is always room, so the scan ends there at the latest.
@@ -51,7 +68,7 @@ object WidgetGrid {
         key: String,
         span: WidgetSpan,
         preferred: Cell,
-        columns: Int = WidgetLayoutHelper.GRID_COLUMNS
+        columns: Int = WidgetLayoutHelper.GRID_COLUMNS,
     ): Cell {
         val fitted = WidgetLayoutHelper.clampSpan(span, columns)
         var best: Cell? = null
@@ -81,7 +98,7 @@ object WidgetGrid {
         orderedKeys: List<String>,
         stored: Map<String, Cell>,
         spans: Map<String, WidgetSpan>,
-        columns: Int = WidgetLayoutHelper.GRID_COLUMNS
+        columns: Int = WidgetLayoutHelper.GRID_COLUMNS,
     ): List<Placement> {
         val placed = mutableListOf<Placement>()
         val pending = mutableListOf<String>()
@@ -107,7 +124,7 @@ object WidgetGrid {
         key: String,
         cell: Cell,
         requested: WidgetSpan,
-        columns: Int = WidgetLayoutHelper.GRID_COLUMNS
+        columns: Int = WidgetLayoutHelper.GRID_COLUMNS,
     ): WidgetSpan? {
         val wanted = WidgetLayoutHelper.clampSpan(requested, columns)
         for (width in wanted.columns downTo 1) {
@@ -129,7 +146,7 @@ object WidgetGrid {
         placement: Placement,
         columns: Int,
         rows: Int,
-        gridColumns: Int = WidgetLayoutHelper.GRID_COLUMNS
+        gridColumns: Int = WidgetLayoutHelper.GRID_COLUMNS,
     ): Cell? {
         val candidate = placement.copy(cell = Cell(placement.cell.column + columns, placement.cell.row + rows))
         return candidate.cell.takeIf { fits(others, candidate, gridColumns) }
@@ -146,9 +163,12 @@ object WidgetGrid {
         placement: Placement,
         resizesHorizontally: Boolean,
         resizesVertically: Boolean,
-        columns: Int = WidgetLayoutHelper.GRID_COLUMNS
+        columns: Int = WidgetLayoutHelper.GRID_COLUMNS,
     ): ResizeSteps {
-        fun step(deltaColumns: Int, deltaRows: Int): WidgetSpan? {
+        fun step(
+            deltaColumns: Int,
+            deltaRows: Int,
+        ): WidgetSpan? {
             val span = WidgetSpan(placement.span.columns + deltaColumns, placement.span.rows + deltaRows)
             if (span.columns !in 1..columns || span.rows !in 1..WidgetLayoutHelper.MAX_ROWS) return null
             return span.takeIf { fits(others, placement.copy(span = it), columns) }
@@ -157,7 +177,7 @@ object WidgetGrid {
             wider = if (resizesHorizontally) step(1, 0) else null,
             narrower = if (resizesHorizontally) step(-1, 0) else null,
             taller = if (resizesVertically) step(0, 1) else null,
-            shorter = if (resizesVertically) step(0, -1) else null
+            shorter = if (resizesVertically) step(0, -1) else null,
         )
     }
 
@@ -166,7 +186,7 @@ object WidgetGrid {
         val wider: WidgetSpan?,
         val narrower: WidgetSpan?,
         val taller: WidgetSpan?,
-        val shorter: WidgetSpan?
+        val shorter: WidgetSpan?,
     )
 
     /** The cell whose top-left corner is nearest to a top-left at ([xDp], [yDp]), keeping [span] inside the columns. */
@@ -175,19 +195,73 @@ object WidgetGrid {
         yDp: Float,
         stepDp: Float,
         span: WidgetSpan,
-        columns: Int = WidgetLayoutHelper.GRID_COLUMNS
+        columns: Int = WidgetLayoutHelper.GRID_COLUMNS,
+    ): Cell = cellAt(xDp, yDp, stepDp, stepDp, span, columns)
+
+    /** Non-square variant: independent horizontal ([stepXDp]) and vertical ([stepYDp]) cell pitch. */
+    fun cellAt(
+        xDp: Float,
+        yDp: Float,
+        stepXDp: Float,
+        stepYDp: Float,
+        span: WidgetSpan,
+        columns: Int = WidgetLayoutHelper.GRID_COLUMNS,
     ): Cell {
-        val step = stepDp.coerceAtLeast(1f)
-        val column = (xDp / step).roundToInt().coerceIn(0, (columns - span.columns).coerceAtLeast(0))
-        val row = (yDp / step).roundToInt().coerceAtLeast(0)
+        val stepX = stepXDp.coerceAtLeast(1f)
+        val stepY = stepYDp.coerceAtLeast(1f)
+        val clampedSpanCols = span.columns.coerceIn(1, columns.coerceAtLeast(1))
+        val column = (xDp / stepX).roundToInt().coerceIn(0, (columns - clampedSpanCols).coerceAtLeast(0))
+        val row = (yDp / stepY).roundToInt().coerceAtLeast(0)
         return Cell(column, row)
     }
 
-    /** Size of [units] cells with the gaps between them. */
-    fun extentDp(units: Int, cellDp: Int, spacingDp: Int = WidgetLayoutHelper.GRID_SPACING_DP): Int =
-        units.coerceAtLeast(1) * cellDp + (units.coerceAtLeast(1) - 1) * spacingDp
+    /**
+     * Proportionally scales [baseline] placements from [baselineColumns] to [targetColumns] so widgets
+     * keep their visual widths and positions across grid density changes without cumulative rounding
+     * drift. Collisions fall back via [fitSpan] and [nearestFreeCell].
+     */
+    fun rescalePlacements(
+        baseline: List<Placement>,
+        baselineColumns: Int,
+        targetColumns: Int,
+    ): List<Placement> {
+        val fromCols = baselineColumns.coerceAtLeast(1)
+        val toCols = targetColumns.coerceIn(WidgetLayoutHelper.MIN_GRID_COLUMNS, WidgetLayoutHelper.MAX_GRID_COLUMNS)
+        if (fromCols == toCols) return baseline
+        val ratio = toCols.toFloat() / fromCols.toFloat()
+        val placed = mutableListOf<Placement>()
+        baseline.forEach { item ->
+            val scaledCols = (item.span.columns * ratio).roundToInt().coerceIn(1, toCols)
+            val scaledSpan = WidgetLayoutHelper.clampSpan(item.span.copy(columns = scaledCols), toCols)
+            val scaledCol = (item.cell.column * ratio).roundToInt().coerceIn(0, (toCols - scaledSpan.columns).coerceAtLeast(0))
+            val preferredCell = Cell(scaledCol, item.cell.row.coerceAtLeast(0))
+            val direct = Placement(item.key, preferredCell, scaledSpan)
+            if (fits(placed, direct, toCols)) {
+                placed += direct
+            } else {
+                val fittedSpan = fitSpan(placed, item.key, preferredCell, scaledSpan, toCols)
+                if (fittedSpan != null) {
+                    placed += Placement(item.key, preferredCell, fittedSpan)
+                } else {
+                    val free = nearestFreeCell(placed, item.key, scaledSpan, preferredCell, toCols)
+                    placed += Placement(item.key, free, scaledSpan)
+                }
+            }
+        }
+        return placed
+    }
 
-    fun encodeCell(key: String, cell: Cell): String = "$key|${cell.column}|${cell.row}"
+    /** Size of [units] cells with the gaps between them. */
+    fun extentDp(
+        units: Int,
+        cellDp: Int,
+        spacingDp: Int = WidgetLayoutHelper.GRID_SPACING_DP,
+    ): Int = units.coerceAtLeast(1) * cellDp + (units.coerceAtLeast(1) - 1) * spacingDp
+
+    fun encodeCell(
+        key: String,
+        cell: Cell,
+    ): String = "$key|${cell.column}|${cell.row}"
 
     fun parseCell(entry: String): Pair<String, Cell>? {
         val rowSep = entry.lastIndexOf('|')

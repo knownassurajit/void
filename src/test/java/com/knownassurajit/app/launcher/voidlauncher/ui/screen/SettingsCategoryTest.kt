@@ -17,7 +17,16 @@ class SettingsCategoryTest {
             homeAppsTerms = listOf("Home", "Home apps", "App spacing"),
             appDrawerTerms = listOf("App drawer", "Show alphabet categories", "Private Space"),
             gesturesTerms = listOf("Gestures & navigation", "Side swipes", "Swipe left"),
-            featuresTerms = listOf("Panels & features", "Widgets", "Notes"),
+            featuresTerms =
+                listOf(
+                    "Panels & features",
+                    "Widgets",
+                    "Notes",
+                    "Widget grid",
+                    "Columns",
+                    "Row height",
+                    "Cell spacing",
+                ),
             permissionsTerms = listOf("Permissions", "Notification listener", "Accessibility"),
             aboutTerms = listOf("About & system", "Developer credits", "Version"),
         )
@@ -72,5 +81,14 @@ class SettingsCategoryTest {
         val result = evaluateSettingsSearch("zzzz_nonexistent_setting", sampleIndex)
         assertFalse(result.anyVisible)
         assertFalse(result.homeHeader)
+    }
+
+    @Test
+    fun widgetGridQuery_matchesPanelsSection() {
+        for (query in listOf("widget grid", "columns", "row height", "cell spacing")) {
+            val result = evaluateSettingsSearch(query, sampleIndex)
+            assertTrue("query '$query' should match features", result.features)
+            assertTrue("query '$query' should expose panels visibility", result.anyVisible)
+        }
     }
 }

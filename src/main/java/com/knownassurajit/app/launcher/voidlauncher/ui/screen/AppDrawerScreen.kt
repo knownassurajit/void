@@ -9,19 +9,23 @@ import android.os.Process
 import android.os.UserHandle
 import android.provider.Settings
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -314,6 +319,8 @@ internal fun AppDrawerContent(
     onTogglePrivateSpace: () -> Unit = {},
     onOpenPrivateSpaceSettings: () -> Unit = {},
 ) {
+    val listState = rememberLazyListState()
+    val showStickyDivider by remember { derivedStateOf { listState.canScrollBackward } }
     Box(
         modifier =
             Modifier
@@ -335,9 +342,11 @@ internal fun AppDrawerContent(
                 hasPrivateSpaceSettings = hasPrivateSpaceSettings,
                 onOpenPrivateSpaceSettings = onOpenPrivateSpaceSettings,
                 privateIconColor = drawerPrefs.privateSpaceIconColor,
+                showStickyDivider = showStickyDivider,
             )
 
             AppDrawerAppList(
+                listState = listState,
                 groupedApps = groupedApps,
                 showAlphabetCategories = drawerPrefs.showAlphabetCategories,
                 showPrivateSpaceInSearch = showPrivateSpaceInSearch,
@@ -360,6 +369,7 @@ internal fun AppDrawerContent(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AppDrawerSearchBar(
     searchQuery: String,
@@ -372,6 +382,7 @@ private fun AppDrawerSearchBar(
     hasPrivateSpaceSettings: Boolean,
     onOpenPrivateSpaceSettings: () -> Unit,
     privateIconColor: HomeColor,
+    showStickyDivider: Boolean,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -387,7 +398,6 @@ private fun AppDrawerSearchBar(
                         bottom = VoidDimens.rowSpacing + VoidDimens.compactSpacing,
                     ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(VoidDimens.sectionSpacing),
         ) {
             VoidSearchField(
                 query = searchQuery,
@@ -401,6 +411,7 @@ private fun AppDrawerSearchBar(
                 clearDescription = stringResource(R.string.font_search_clear),
             )
             if (showPrivateSpaceControls) {
+                Spacer(modifier = Modifier.width(VoidDimens.widgetPickerRowGap))
                 PrivateSpaceControls(
                     isLocked = isPrivateSpaceLocked,
                     hasSettings = hasPrivateSpaceSettings,
@@ -408,8 +419,13 @@ private fun AppDrawerSearchBar(
                     onOpenSettings = onOpenPrivateSpaceSettings,
                     iconColor = privateIconColor,
                 )
+            } else {
+                Spacer(modifier = Modifier.width(VoidDimens.compactSpacing))
             }
-            IconButton(onClick = onOpenSettings) {
+            IconButton(
+                onClick = onOpenSettings,
+                shapes = IconButtonDefaults.shapes(),
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = stringResource(R.string.settings),
@@ -417,13 +433,16 @@ private fun AppDrawerSearchBar(
                 )
             }
         }
-        VoidSectionDivider()
+        if (showStickyDivider) {
+            VoidSectionDivider(modifier = Modifier.padding(horizontal = VoidDimens.screenPadding))
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ColumnScope.AppDrawerAppList(
+    listState: LazyListState,
     groupedApps: ImmutableMap<String, ImmutableList<AppModel>>,
     showAlphabetCategories: Boolean,
     showPrivateSpaceInSearch: Boolean,
@@ -462,6 +481,7 @@ private fun ColumnScope.AppDrawerAppList(
         }
 
     LazyColumn(
+        state = listState,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -476,7 +496,6 @@ private fun ColumnScope.AppDrawerAppList(
                     iconColor = privateIconColor,
                     onClick = onTogglePrivateSpace,
                 )
-                VoidSectionDivider()
             }
         }
 
@@ -516,8 +535,8 @@ private fun ColumnScope.AppDrawerAppList(
             // Bottom placement: the header carries the controls. Search-bar placement: the controls sit
             // next to the search field and the header only labels the private apps while they show.
             if (showBottomPrivateHeader || !isPrivateSpaceLocked) {
-                item(key = "private_divider", contentType = "private_divider") {
-                    VoidSectionDivider()
+                item(key = "private_spacer", contentType = "private_spacer") {
+                    Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing))
                 }
                 item(key = "private_header", contentType = "private_header") {
                     PrivateSpaceHeader(

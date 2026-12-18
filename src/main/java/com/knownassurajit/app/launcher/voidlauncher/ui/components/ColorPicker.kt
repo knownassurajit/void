@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -140,7 +141,7 @@ fun ColorPickerDialog(
                     Box(
                         modifier =
                             Modifier
-                                .size(VoidDimens.swatchSize + VoidDimens.rowSpacing)
+                                .size(VoidDimens.swatchLargeSize)
                                 .clip(CircleShape)
                                 .background(shown)
                                 .border(VoidDimens.hairlineBorderWidth, MaterialTheme.colorScheme.outline, CircleShape),
@@ -161,6 +162,7 @@ fun ColorPickerDialog(
                         },
                         prefix = { Text("#") },
                         label = { Text(stringResource(R.string.color_hex)) },
+                        shape = VoidSearchBarDefaults.shape(),
                         isError = hexError,
                         supportingText =
                             if (hexError) {
@@ -235,10 +237,14 @@ fun ColorPickerDialog(
             TextButton(
                 onClick = { onPick(role?.let { HomeColor.Role(it) } ?: HomeColor.Custom(custom)) },
                 enabled = !hexError,
+                shapes = ButtonDefaults.shapes(),
             ) { Text(stringResource(R.string.font_apply)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+            TextButton(
+                onClick = onDismiss,
+                shapes = ButtonDefaults.shapes(),
+            ) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
@@ -255,10 +261,8 @@ private fun ColorSwatch(
     Box(
         modifier =
             Modifier
-                .size(VoidDimens.swatchSize)
+                .size(VoidDimens.swatchLargeSize)
                 .clip(CircleShape)
-                .background(color)
-                .border(borderWidth, ring, CircleShape)
                 .clickable(onClick = onClick)
                 .semantics {
                     contentDescription = label
@@ -267,13 +271,23 @@ private fun ColorSwatch(
                 },
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) {
-            Icon(
-                Icons.Default.Check,
-                contentDescription = null,
-                tint = if (color.luminance() > LUMINANCE_LIGHT_THRESHOLD) Color.Black else Color.White,
-                modifier = Modifier.size(VoidDimens.sectionSpacing + VoidDimens.compactSpacing),
-            )
+        Box(
+            modifier =
+                Modifier
+                    .size(VoidDimens.swatchSize)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(borderWidth, ring, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (selected) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = null,
+                    tint = if (color.luminance() > LUMINANCE_LIGHT_THRESHOLD) Color.Black else Color.White,
+                    modifier = Modifier.size(VoidDimens.checkIconSize),
+                )
+            }
         }
     }
 }

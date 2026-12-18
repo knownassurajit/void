@@ -5,17 +5,50 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
+
+/**
+ * Shared visual tokens for single-line search and capture fields ([VoidSearchField],
+ * [DrawerPreviewContent], and Notes capture), so previews and live fields stay visually aligned.
+ */
+object VoidSearchBarDefaults {
+    @Composable
+    fun shape(): Shape = MaterialTheme.shapes.extraLarge
+
+    @Composable
+    fun containerColor(): Color = MaterialTheme.colorScheme.surfaceContainer
+
+    @Composable
+    fun borderColor(): Color = MaterialTheme.colorScheme.outlineVariant
+
+    @Composable
+    fun textStyle(): TextStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface)
+
+    @Composable
+    fun colors(): TextFieldColors =
+        OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.outline,
+            unfocusedBorderColor = borderColor(),
+            focusedContainerColor = containerColor(),
+            unfocusedContainerColor = containerColor(),
+        )
+}
 
 /**
  * The rounded single-line search field used by Settings, the app library, the widget picker and the
@@ -24,6 +57,7 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
  * @param leadingIconDescription spoken label of the search icon; null keeps the icon decorative.
  * @param clearDescription spoken label of the clear button; null shows no clear button.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun VoidSearchField(
     query: String,
@@ -42,7 +76,10 @@ fun VoidSearchField(
         trailingIcon =
             if (clearDescription != null && query.isNotEmpty()) {
                 {
-                    IconButton(onClick = { onQueryChange("") }) {
+                    IconButton(
+                        onClick = { onQueryChange("") },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
                         Icon(Icons.Outlined.Close, contentDescription = clearDescription)
                     }
                 }
@@ -50,15 +87,9 @@ fun VoidSearchField(
                 null
             },
         singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.outline,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            ),
-        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
+        shape = VoidSearchBarDefaults.shape(),
+        colors = VoidSearchBarDefaults.colors(),
+        textStyle = VoidSearchBarDefaults.textStyle(),
     )
 }
 

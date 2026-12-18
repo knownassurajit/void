@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -1112,7 +1113,7 @@ private fun HomeAppPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = sheetShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
         HomeAppPickerSheetContent(
@@ -1184,6 +1185,7 @@ internal fun HomeAppPickerSheetContent(
             text = stringResource(R.string.home_apps_picker_title),
             style = MaterialTheme.typography.titleLargeEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(top = VoidDimens.rowSpacing),
         )
         Text(
             text = stringResource(R.string.home_apps_selected_count, selectedApps.size, maxApps),
@@ -1219,8 +1221,8 @@ internal fun HomeAppPickerSheetContent(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(VoidDimens.rowSpacing))
         }
-        VoidSectionDivider(modifier = Modifier.padding(vertical = VoidDimens.rowSpacing))
         VoidSearchField(
             query = search,
             onQueryChange = onSearchChange,
@@ -1239,13 +1241,18 @@ internal fun HomeAppPickerSheetContent(
                 LoadingIndicator()
             }
         } else {
+            val listState = rememberLazyListState()
+            if (listState.canScrollBackward) {
+                VoidSectionDivider()
+            }
             LazyColumn(
+                state = listState,
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(VoidDimens.segmentGap),
-                contentPadding = PaddingValues(bottom = VoidDimens.sectionSpacing),
+                contentPadding = PaddingValues(bottom = VoidDimens.sectionBottomSpacer),
             ) {
                 itemsIndexed(
                     items = filteredApps,

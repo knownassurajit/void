@@ -28,10 +28,11 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -375,7 +376,12 @@ private fun FontPickerTopBar(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(start = VoidDimens.screenPadding, end = VoidDimens.rowSpacing),
+                .padding(
+                    start = VoidDimens.screenPadding,
+                    end = VoidDimens.screenPadding,
+                    top = VoidDimens.rowSpacing,
+                    bottom = VoidDimens.compactSpacing,
+                ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -384,7 +390,10 @@ private fun FontPickerTopBar(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
-        IconButton(onClick = onDismiss) {
+        FilledTonalIconButton(
+            onClick = onDismiss,
+            shapes = IconButtonDefaults.shapes(),
+        ) {
             Icon(Icons.Default.Close, contentDescription = stringResource(R.string.font_picker_close))
         }
     }

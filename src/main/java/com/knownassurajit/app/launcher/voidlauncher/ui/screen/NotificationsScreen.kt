@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material3.ButtonDefaults
@@ -93,7 +95,6 @@ internal fun NotificationsContent(
             text = stringResource(R.string.notifications),
             modifier = Modifier.panelTitlePadding(),
         )
-        VoidSectionDivider(modifier = Modifier.padding(horizontal = VoidDimens.screenPadding))
 
         val contentModifier =
             Modifier
@@ -103,16 +104,24 @@ internal fun NotificationsContent(
             !hasAccess -> NotificationAccessPrompt(modifier = contentModifier)
             notifications.isEmpty() -> PanelMessage(body = stringResource(R.string.no_notifications), modifier = contentModifier)
             else -> {
+                val listState = rememberLazyListState()
+                if (listState.canScrollBackward) {
+                    VoidSectionDivider(modifier = Modifier.padding(horizontal = VoidDimens.screenPadding))
+                }
                 NotificationList(
                     notifications = notifications,
+                    listState = listState,
                     onDismissPackage = onDismissPackage,
                     modifier = contentModifier,
                 )
+                if (listState.canScrollForward) {
+                    VoidSectionDivider(modifier = Modifier.padding(horizontal = VoidDimens.screenPadding))
+                }
                 Box(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = VoidDimens.rowSpacing),
+                            .padding(vertical = VoidDimens.sectionSpacing),
                     contentAlignment = Alignment.Center,
                 ) {
                     FilledTonalButton(
@@ -136,11 +145,13 @@ internal fun NotificationsContent(
 @Composable
 private fun NotificationList(
     notifications: ImmutableList<NotificationGroup>,
+    listState: LazyListState,
     onDismissPackage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dismissLabel = stringResource(R.string.dismiss)
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.rowSpacing),
         verticalArrangement = Arrangement.spacedBy(VoidDimens.cardGap),

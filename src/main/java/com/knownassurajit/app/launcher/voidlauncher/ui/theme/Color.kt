@@ -8,13 +8,13 @@ import androidx.compose.ui.graphics.Color
 val VoidBlack = Color(0xFF000000)
 val VoidWhite = Color(0xFFFFFFFF)
 
-// Surface hierarchy (dark → light)
-val VoidSurface = Color(0xFF0A0A0A)
-val VoidSurfaceContainerLowest = Color(0xFF050505)
+// Surface hierarchy (4 OLED tiers: #000000 canvas, #0D0D0D low, #161616 container, #242424 high)
+val VoidSurface = Color(0xFF000000)
+val VoidSurfaceContainerLowest = Color(0xFF000000)
 val VoidSurfaceContainerLow = Color(0xFF0D0D0D)
-val VoidSurfaceContainer = Color(0xFF141414)
-val VoidSurfaceContainerHigh = Color(0xFF1C1C1C)
-val VoidSurfaceContainerHighest = Color(0xFF252525)
+val VoidSurfaceContainer = Color(0xFF161616)
+val VoidSurfaceContainerHigh = Color(0xFF242424)
+val VoidSurfaceContainerHighest = Color(0xFF242424)
 
 // On-surface
 val VoidOnSurface = Color(0xFFE8E8E8)
@@ -56,17 +56,18 @@ val VoidInversePrimary = Color(0xFF333333)
 val VoidScrim = Color(0xFF000000)
 
 // Color picker presets: light tones that stay legible on VOID's black surfaces.
-val VoidColorPresets: List<Color> = listOf(
-    Color(0xFFFFFFFF),
-    Color(0xFFE0E0E0),
-    Color(0xFF9E9E9E),
-    Color(0xFFFFE0B2),
-    Color(0xFFEF9A9A),
-    Color(0xFFFFCC80),
-    Color(0xFFFFF59D),
-    Color(0xFFA5D6A7),
-    Color(0xFF80CBC4),
-    Color(0xFF90CAF9),
-    Color(0xFFB39DDB),
-    Color(0xFFF48FB1)
-)
+val VoidColorPresets: List<Color> =
+    listOf(
+        Color(0xFFFFFFFF),
+        Color(0xFFE0E0E0),
+        Color(0xFF9E9E9E),
+        Color(0xFFFFE0B2),
+        Color(0xFFEF9A9A),
+        Color(0xFFFFCC80),
+        Color(0xFFFFF59D),
+        Color(0xFFA5D6A7),
+        Color(0xFF80CBC4),
+        Color(0xFF90CAF9),
+        Color(0xFFB39DDB),
+        Color(0xFFF48FB1),
+    )

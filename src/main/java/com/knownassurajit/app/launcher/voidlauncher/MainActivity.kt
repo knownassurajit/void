@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.util.Log
 import android.view.WindowInsets
 import androidx.activity.ComponentActivity
@@ -68,7 +69,6 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.rememberVoidMotionScheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.shouldPopPanel
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -114,9 +114,6 @@ private object StatusBarPanelOpener {
 
 /** Physical status bar height, available to all screens regardless of bar visibility. */
 val LocalFixedStatusBarHeight = compositionLocalOf<Dp> { 24.dp }
-
-/** How long after launch the pinned widgets are built in the background: Home has drawn and settled by then. */
-private const val WIDGET_PREWARM_DELAY_MS = 1_500L
 
 class MainActivity : ComponentActivity() {
     private val appReceiver =
@@ -165,11 +162,15 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         val statusBarHeightDp = resolveStatusBarHeightDp()
-        // Widgets are built once and kept while this activity lives (WidgetHostHolder). Build the pinned
-        // ones while Home is idle after launch, so the first open of Widgets shows them at once.
-        lifecycleScope.launch {
-            delay(WIDGET_PREWARM_DELAY_MS)
-            WidgetHostHolder.prewarm(this@MainActivity)
+        // Widgets are built once and kept while this activity lives (WidgetHostHolder). Schedule prewarm
+        // via Looper IdleHandler after the first frame commits so cold-start rendering has zero contention.
+        window.decorView.post {
+            Looper.myQueue().addIdleHandler {
+                if (!isDestroyed) {
+                    lifecycleScope.launch { WidgetHostHolder.prewarm(this@MainActivity) }
+                }
+                false
+            }
         }
         setContent {
             val navController = rememberNavController()

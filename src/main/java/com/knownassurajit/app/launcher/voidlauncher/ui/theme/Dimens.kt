@@ -15,7 +15,12 @@ object VoidDimens {
     val dragHandleWidth = 32.dp
     val dragHandleHeight = 4.dp
     val widgetOutlineWidth = 2.dp
+    val pillControlButtonSize = 40.dp
+    val pillPressedCorner = 14.dp
     val swatchSize = 36.dp
+    val swatchLargeSize = 44.dp
+    val colorBadgeSize = 32.dp
+    val checkIconSize = 20.dp
     val swatchSelectedBorderWidth = 3.dp
     val hueBarHeight = 28.dp
     val colorThumbRadius = 10.dp
@@ -26,11 +31,15 @@ object VoidDimens {
     val widgetPreviewWidth = 72.dp
     val widgetPreviewHeight = 48.dp
     val widgetPreviewCardHeight = 96.dp
+    val widgetPickerRowGap = 12.dp
+    val widgetPickerLabelTop = 6.dp
     val widgetAutoScrollEdge = 72.dp
     val widgetHeaderFlingVelocity = 400.dp
     val widgetEditBarReserve = 240.dp
-    val revealPullZoneHeight = 40.dp
-    val revealHandleWidth = 40.dp
+    val revealPullZoneHeight = 48.dp
+    val revealHandleWidth = 32.dp
+    val gridGuideDotRadius = 1.dp
+    val sectionBottomSpacer = 32.dp
     val fontStateIconSize = 24.dp
     val fontProgressStrokeWidth = 2.dp
 
@@ -104,6 +113,8 @@ object VoidAlpha {
     /** Opacity of the Material 3 modal scrim and the screen under an open panel (`1 - sheetScrim`). */
     const val sheetScrim = 0.32f
     const val coveredByPanel = 0.68f
+    const val liveSheetScrim = 0.20f
+    const val gridGuideDot = 0.22f
 
     const val homeDate = 0.87f
     const val homeScreenTime = 0.45f

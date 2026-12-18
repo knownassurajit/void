@@ -10,9 +10,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WidgetGridTest {
-
-    private fun place(key: String, column: Int, row: Int, columns: Int, rows: Int) =
-        Placement(key, Cell(column, row), WidgetSpan(columns, rows))
+    private fun place(
+        key: String,
+        column: Int,
+        row: Int,
+        columns: Int,
+        rows: Int,
+    ) = Placement(key, Cell(column, row), WidgetSpan(columns, rows))
 
     @Test
     fun overlaps_onlyWhenCellsAreShared() {
@@ -162,5 +166,55 @@ class WidgetGridTest {
     fun resizeSteps_stopAtTheTallestSpan() {
         val tall = place("a", 0, 0, 1, WidgetLayoutHelper.MAX_ROWS)
         assertNull(WidgetGrid.resizeSteps(emptyList(), tall, true, true).taller)
+    }
+
+    @Test
+    fun cellAt_respectsIndependentHorizontalAndVerticalPitch() {
+        val cell =
+            WidgetGrid.cellAt(
+                xDp = 180f,
+                yDp = 135f,
+                stepXDp = 60f,
+                stepYDp = 45f,
+                span = WidgetSpan(2, 1),
+                columns = 6,
+            )
+        assertEquals(Cell(3, 3), cell)
+    }
+
+    @Test
+    fun rescalePlacements_roundTripAgainstBaselineReturnsIdenticalLayout() {
+        val baseline =
+            listOf(
+                place("a", 0, 0, 2, 2),
+                place("b", 2, 0, 2, 1),
+                place("c", 1, 2, 3, 1),
+            )
+        val dense8 = WidgetGrid.rescalePlacements(baseline, baselineColumns = 4, targetColumns = 8)
+        assertEquals(WidgetSpan(4, 2), dense8.first { it.key == "a" }.span)
+        assertEquals(Cell(4, 0), dense8.first { it.key == "b" }.cell)
+
+        // Round-trip from the session snapshot back to 4 columns must never accumulate rounding drift.
+        val roundTripped = WidgetGrid.rescalePlacements(baseline, baselineColumns = 4, targetColumns = 4)
+        assertEquals(baseline, roundTripped)
+    }
+
+    @Test
+    fun rescalePlacements_preventsOverlapWhenShrinkingDenseGrid() {
+        val dense8 =
+            listOf(
+                place("w1", 0, 0, 3, 1),
+                place("w2", 3, 0, 2, 1),
+                place("w3", 5, 0, 3, 1),
+            )
+        val narrow4 = WidgetGrid.rescalePlacements(dense8, baselineColumns = 8, targetColumns = 4)
+        assertEquals(3, narrow4.size)
+        for (i in narrow4.indices) {
+            val a = narrow4[i]
+            assertTrue("overflows 4 cols: $a", a.endColumn <= 4 && a.cell.column >= 0 && a.cell.row >= 0)
+            for (j in i + 1 until narrow4.size) {
+                assertFalse("widgets overlap: $a vs ${narrow4[j]}", WidgetGrid.overlaps(a, narrow4[j]))
+            }
+        }
     }
 }

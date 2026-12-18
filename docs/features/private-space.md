@@ -46,7 +46,7 @@ Pixel_8a AVD with a secure screen lock (PIN), VOID set as the home app, and a pr
 
 ## Controls (both placements)
 
-`PrivateSpaceControls` is used in the search bar and in the bottom header alike: a tonal pill with the lock toggle and, only while unlocked, the Private Space settings action (shield-badged `AdminPanelSettings` icon, never the launcher-settings gear). The action expands inside the pill, so unlocking does not move the search field. With the search-bar placement the unlocked private apps keep a labelled "Private Space" section at the bottom.
+`PrivateSpaceControls` is used in the search bar and in the bottom header alike: a `48 dp` concentric `CircleShape` island holding `40 dp` `CircleShape` inner visuals (`4 dp` concentric margin) with a `14 dp` rounded squish while pressed (`fastSpatialSpec()`), `fastEffectsSpec()` color animation, scoped `LocalMinimumInteractiveComponentSize`, and explicit `48 dp × 48 dp` accessible hit/semantics targets (`PrivateSpaceControlsInstrumentedTest`). While unlocked, the Private Space settings action (shield-badged `AdminPanelSettings` icon, never the launcher-settings gear) slides in inside the pill without shifting the search field. With the search-bar placement the unlocked private apps keep a labelled "Private Space" section at the bottom.
 
 ## Icon color
 

@@ -8,6 +8,7 @@ import android.view.Gravity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeColor
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeTextColor
@@ -155,6 +156,9 @@ class Prefs private constructor(
     private val HOME_APPS_FONT_WEIGHT = "HOME_APPS_FONT_WEIGHT"
     private val HOME_SIDE_PADDING_DP = "HOME_SIDE_PADDING_DP"
     private val WIDGET_POSITIONS = "WIDGET_POSITIONS"
+    private val WIDGET_GRID_COLUMNS = "WIDGET_GRID_COLUMNS"
+    private val WIDGET_GRID_ROW_HEIGHT_DP = "WIDGET_GRID_ROW_HEIGHT_DP"
+    private val WIDGET_GRID_SPACING_DP = "WIDGET_GRID_SPACING_DP"
     private val PRIVATE_SPACE_ICON_COLOR = "PRIVATE_SPACE_ICON_COLOR"
     private val HOME_APPS_VERSION = "HOME_APPS_VERSION"
 
@@ -1249,6 +1253,80 @@ class Prefs private constructor(
     var widgetAllocatedIds: Set<String>
         get() = prefs.getStringSet("WIDGET_ALLOCATED_IDS", emptySet()) ?: emptySet()
         set(value) = prefs.edit { putStringSet("WIDGET_ALLOCATED_IDS", value) }
+
+    var widgetGridColumns: Int
+        get() =
+            prefs
+                .getInt(WIDGET_GRID_COLUMNS, WidgetLayoutHelper.GRID_COLUMNS)
+                .coerceIn(WidgetLayoutHelper.MIN_GRID_COLUMNS, WidgetLayoutHelper.MAX_GRID_COLUMNS)
+        set(value) =
+            prefs.edit {
+                putInt(
+                    WIDGET_GRID_COLUMNS,
+                    value.coerceIn(WidgetLayoutHelper.MIN_GRID_COLUMNS, WidgetLayoutHelper.MAX_GRID_COLUMNS),
+                )
+            }
+
+    /** Custom row height in dp (`0` = match column width for square cells). */
+    var widgetGridRowHeightDp: Int
+        get() {
+            val raw = prefs.getInt(WIDGET_GRID_ROW_HEIGHT_DP, 0)
+            return if (raw <= 0) {
+                0
+            } else {
+                raw.coerceIn(WidgetLayoutHelper.MIN_ROW_HEIGHT_DP, WidgetLayoutHelper.MAX_ROW_HEIGHT_DP)
+            }
+        }
+        set(value) =
+            prefs.edit {
+                val next =
+                    if (value <= 0) {
+                        0
+                    } else {
+                        value.coerceIn(WidgetLayoutHelper.MIN_ROW_HEIGHT_DP, WidgetLayoutHelper.MAX_ROW_HEIGHT_DP)
+                    }
+                putInt(WIDGET_GRID_ROW_HEIGHT_DP, next)
+            }
+
+    var widgetGridSpacingDp: Int
+        get() =
+            prefs
+                .getInt(WIDGET_GRID_SPACING_DP, WidgetLayoutHelper.GRID_SPACING_DP)
+                .coerceIn(WidgetLayoutHelper.MIN_GRID_SPACING_DP, WidgetLayoutHelper.MAX_GRID_SPACING_DP)
+        set(value) =
+            prefs.edit {
+                putInt(
+                    WIDGET_GRID_SPACING_DP,
+                    value.coerceIn(WidgetLayoutHelper.MIN_GRID_SPACING_DP, WidgetLayoutHelper.MAX_GRID_SPACING_DP),
+                )
+            }
+
+    var widgetGridConfig: WidgetLayoutHelper.GridConfig
+        get() =
+            WidgetLayoutHelper
+                .GridConfig(
+                    columns = widgetGridColumns,
+                    rowHeightDp = widgetGridRowHeightDp,
+                    spacingDp = widgetGridSpacingDp,
+                ).coerce()
+        set(value) {
+            val coerced = value.coerce()
+            prefs.edit {
+                putInt(WIDGET_GRID_COLUMNS, coerced.columns)
+                putInt(WIDGET_GRID_ROW_HEIGHT_DP, coerced.rowHeightDp)
+                putInt(WIDGET_GRID_SPACING_DP, coerced.spacingDp)
+            }
+        }
+
+    fun saveWidgetLayout(
+        spans: Set<String>,
+        positions: Set<String>,
+    ) {
+        prefs.edit {
+            putStringSet("WIDGET_SPANS", spans)
+            putStringSet(WIDGET_POSITIONS, positions)
+        }
+    }
 
     var maxHomeApps: Int
         get() = resolvedMaxHomeApps()

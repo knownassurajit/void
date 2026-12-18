@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
@@ -44,6 +45,7 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidPanelTitle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.withTabularFigures
 
 // ── Edit bar ──
 
@@ -65,6 +67,7 @@ internal fun WidgetEditBar(
     steps: WidgetGrid.ResizeSteps,
     hasSettings: Boolean,
     onResize: (WidgetLayoutHelper.WidgetSpan) -> Unit,
+    onOpenGrid: () -> Unit,
     onSettings: () -> Unit,
     onRemove: () -> Unit,
     onDone: () -> Unit,
@@ -78,10 +81,13 @@ internal fun WidgetEditBar(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = VoidDimens.sectionSpacing),
+                .padding(horizontal = VoidDimens.screenPadding),
     ) {
         Column(modifier = Modifier.padding(VoidDimens.sectionSpacing)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
+            ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMediumEmphasized,
@@ -93,6 +99,15 @@ internal fun WidgetEditBar(
                             .weight(1f)
                             .semantics { heading() },
                 )
+                FilledTonalIconButton(
+                    onClick = onOpenGrid,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.GridView,
+                        contentDescription = stringResource(R.string.widget_grid_title),
+                    )
+                }
                 Button(
                     onClick = onDone,
                     shapes = ButtonDefaults.shapes(),
@@ -224,7 +239,7 @@ private fun RowScope.SizeStepper(
             }
             Text(
                 text = "$value",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.withTabularFigures(),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 modifier =
@@ -255,6 +270,7 @@ private fun RowScope.SizeStepper(
 @Composable
 internal fun WidgetsHeader(
     onAddWidget: () -> Unit,
+    onOpenGrid: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -269,23 +285,37 @@ internal fun WidgetsHeader(
                     .padding(top = LocalFixedStatusBarHeight.current)
                     .padding(
                         start = VoidDimens.screenPadding,
-                        end = VoidDimens.sectionSpacing,
+                        end = VoidDimens.screenPadding,
                         top = VoidDimens.rowSpacing,
                         bottom = VoidDimens.sectionSpacing,
                     ),
         ) {
             VoidPanelTitle(text = stringResource(R.string.widgets)) {
-                FilledTonalButton(
-                    onClick = onAddWidget,
-                    shapes = ButtonDefaults.shapes(),
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.Outlined.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize),
-                    )
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(stringResource(R.string.add_widget))
+                    FilledTonalIconButton(
+                        onClick = onOpenGrid,
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.GridView,
+                            contentDescription = stringResource(R.string.widget_grid_title),
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onAddWidget,
+                        shapes = ButtonDefaults.shapes(),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(ButtonDefaults.IconSize),
+                        )
+                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                        Text(stringResource(R.string.add_widget))
+                    }
                 }
             }
             Text(
@@ -317,6 +347,7 @@ private fun WidgetEditBarPreview() {
                     ),
                 hasSettings = true,
                 onResize = {},
+                onOpenGrid = {},
                 onSettings = {},
                 onRemove = {},
                 onDone = {},
@@ -331,7 +362,7 @@ private fun WidgetEditBarPreview() {
 private fun WidgetsHeaderPreview() {
     VoidAppTheme(dynamicColor = false) {
         Surface(color = MaterialTheme.colorScheme.background) {
-            WidgetsHeader(onAddWidget = {})
+            WidgetsHeader(onAddWidget = {}, onOpenGrid = {})
         }
     }
 }

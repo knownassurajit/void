@@ -1,35 +1,52 @@
 package com.knownassurajit.app.launcher.voidlauncher.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
@@ -43,9 +60,10 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.resolve
 
 /**
  * The Private Space controls, identical wherever they are placed (search bar or bottom header):
- * a tonal pill holding the lock toggle and, while unlocked, the Private Space settings action. The
- * pill and the shield-badged settings icon keep it visibly apart from the plain launcher-settings
- * gear, and the settings action slides in inside the pill instead of shifting the row around it.
+ * a 48 dp concentric capsule holding a 40 dp circular lock toggle (with a subtle pressed squish)
+ * and, while unlocked, the 40 dp Private Space settings action. Both buttons preserve full 48 dp
+ * accessible hit targets and semantics bounds while keeping 4 dp concentric padding inside the
+ * outer capsule.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -58,55 +76,125 @@ fun PrivateSpaceControls(
     iconColor: HomeColor = HomeColor.Default,
 ) {
     val lockState = stringResource(if (isLocked) R.string.private_space_locked else R.string.private_space_unlocked)
+    val lockActionLabel = stringResource(if (isLocked) R.string.unlock_private_space else R.string.lock_private_space)
+    val settingsLabel = stringResource(R.string.private_space_settings)
     val colors = privateSpaceColors(iconColor)
     val motionScheme = MaterialTheme.motionScheme
+    val containerColor by animateColorAsState(
+        targetValue = colors.container,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "private_pill_container",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = colors.content,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "private_pill_content",
+    )
+    val activeToggleContainer by animateColorAsState(
+        targetValue = if (!isLocked) colors.accent.copy(alpha = VoidAlpha.pillWash) else Color.Transparent,
+        animationSpec = motionScheme.fastEffectsSpec(),
+        label = "private_lock_container",
+    )
+    val lockInteraction = remember { MutableInteractionSource() }
+    val lockPressed by lockInteraction.collectIsPressedAsState()
+    val lockCornerRadius by animateDpAsState(
+        targetValue = if (lockPressed) VoidDimens.pillPressedCorner else VoidDimens.minTouchTarget / 2,
+        animationSpec = motionScheme.fastSpatialSpec(),
+        label = "private_lock_shape",
+    )
+    val lockVisualShape = RoundedCornerShape(lockCornerRadius)
+
     Surface(
         shape = CircleShape,
-        color = colors.container,
-        contentColor = colors.content,
-        modifier = modifier.semantics { stateDescription = lockState },
+        color = containerColor,
+        contentColor = contentColor,
+        modifier =
+            modifier
+                .heightIn(min = VoidDimens.minTouchTarget)
+                .semantics { stateDescription = lockState },
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilledTonalIconToggleButton(
-                checked = !isLocked,
-                onCheckedChange = { onToggle() },
-                shapes = IconButtonDefaults.toggleableShapes(),
-                colors =
-                    IconButtonDefaults.filledTonalIconToggleButtonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = colors.content,
-                        checkedContainerColor = colors.accent.copy(alpha = VoidAlpha.pillWash),
-                        checkedContentColor = colors.content,
-                    ),
-            ) {
-                Icon(
-                    imageVector = if (isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                    contentDescription =
-                        stringResource(
-                            if (isLocked) R.string.unlock_private_space else R.string.lock_private_space,
-                        ),
-                )
-            }
-            AnimatedVisibility(
-                visible = PrivateSpaceUi.settingsActionVisible(isLocked, hasSettings),
-                enter =
-                    fadeIn(animationSpec = motionScheme.fastEffectsSpec()) +
-                        expandHorizontally(
-                            animationSpec = motionScheme.fastSpatialSpec(),
-                            expandFrom = Alignment.Start,
-                        ),
-                exit =
-                    fadeOut(animationSpec = motionScheme.fastEffectsSpec()) +
-                        shrinkHorizontally(
-                            animationSpec = motionScheme.fastSpatialSpec(),
-                            shrinkTowards = Alignment.Start,
-                        ),
-            ) {
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Outlined.AdminPanelSettings,
-                        contentDescription = stringResource(R.string.private_space_settings),
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides VoidDimens.pillControlButtonSize) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(VoidDimens.minTouchTarget)
+                            .toggleable(
+                                value = !isLocked,
+                                interactionSource = lockInteraction,
+                                indication = null,
+                                role = Role.Switch,
+                                onValueChange = { onToggle() },
+                            ).semantics { contentDescription = lockActionLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(VoidDimens.pillControlButtonSize)
+                                .clip(lockVisualShape)
+                                .background(activeToggleContainer)
+                                .indication(lockInteraction, ripple()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            contentDescription = null,
+                            tint = contentColor,
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = PrivateSpaceUi.settingsActionVisible(isLocked, hasSettings),
+                    enter =
+                        fadeIn(animationSpec = motionScheme.fastEffectsSpec()) +
+                            expandHorizontally(
+                                animationSpec = motionScheme.fastSpatialSpec(),
+                                expandFrom = Alignment.Start,
+                            ),
+                    exit =
+                        fadeOut(animationSpec = motionScheme.fastEffectsSpec()) +
+                            shrinkHorizontally(
+                                animationSpec = motionScheme.fastSpatialSpec(),
+                                shrinkTowards = Alignment.Start,
+                            ),
+                ) {
+                    val settingsInteraction = remember { MutableInteractionSource() }
+                    val settingsPressed by settingsInteraction.collectIsPressedAsState()
+                    val settingsCornerRadius by animateDpAsState(
+                        targetValue = if (settingsPressed) VoidDimens.pillPressedCorner else VoidDimens.minTouchTarget / 2,
+                        animationSpec = motionScheme.fastSpatialSpec(),
+                        label = "private_settings_shape",
                     )
+                    val settingsVisualShape = RoundedCornerShape(settingsCornerRadius)
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(VoidDimens.minTouchTarget)
+                                .clickable(
+                                    interactionSource = settingsInteraction,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClickLabel = settingsLabel,
+                                    onClick = onOpenSettings,
+                                ).semantics { contentDescription = settingsLabel },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(VoidDimens.pillControlButtonSize)
+                                    .clip(settingsVisualShape)
+                                    .indication(settingsInteraction, ripple()),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AdminPanelSettings,
+                                contentDescription = null,
+                                tint = contentColor,
+                            )
+                        }
+                    }
                 }
             }
         }

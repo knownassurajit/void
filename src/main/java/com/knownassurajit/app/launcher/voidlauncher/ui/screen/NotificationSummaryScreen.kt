@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +57,7 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.components.rememberNotifi
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.screenBackSwipe
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.withTabularFigures
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
@@ -409,7 +413,6 @@ internal fun NotificationSummaryContent(
                     ),
             )
         }
-        VoidSectionDivider(modifier = Modifier.padding(horizontal = VoidDimens.screenPadding))
 
         val contentModifier =
             Modifier
@@ -423,17 +426,29 @@ internal fun NotificationSummaryContent(
                     body = stringResource(R.string.no_summary),
                     modifier = contentModifier,
                 )
-            else -> SummaryList(summaries = summaries, onDismiss = onDismiss, modifier = contentModifier)
+            else -> {
+                val listState = rememberLazyListState()
+                if (listState.canScrollBackward) {
+                    VoidSectionDivider(modifier = Modifier.padding(horizontal = VoidDimens.screenPadding))
+                }
+                SummaryList(
+                    summaries = summaries,
+                    listState = listState,
+                    onDismiss = onDismiss,
+                    modifier = contentModifier,
+                )
+            }
         }
     }
 }
 
 /** How many notifications the summary covers, said in words to a screen reader. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TotalCountPill(count: Int) {
     val description = pluralStringResource(R.plurals.notification_count, count, count)
     Surface(
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier =
@@ -443,8 +458,8 @@ private fun TotalCountPill(count: Int) {
     ) {
         Text(
             text = "$count",
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.padding(horizontal = VoidDimens.rowSpacing, vertical = VoidDimens.compactSpacing),
+            style = MaterialTheme.typography.labelLargeEmphasized.withTabularFigures(),
+            modifier = Modifier.padding(horizontal = VoidDimens.widgetPickerRowGap, vertical = VoidDimens.compactSpacing),
         )
     }
 }
@@ -452,11 +467,13 @@ private fun TotalCountPill(count: Int) {
 @Composable
 private fun SummaryList(
     summaries: ImmutableList<AppNotificationSummary>,
+    listState: LazyListState,
     onDismiss: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dismissLabel = stringResource(R.string.dismiss)
     LazyColumn(
+        state = listState,
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.rowSpacing),
         verticalArrangement = Arrangement.spacedBy(VoidDimens.cardGap),

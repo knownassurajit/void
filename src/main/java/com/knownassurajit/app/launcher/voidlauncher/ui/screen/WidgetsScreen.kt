@@ -17,8 +17,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntOffsetAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +55,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.verticalScroll
@@ -61,16 +63,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -92,7 +100,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
@@ -111,6 +119,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -120,14 +129,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -135,6 +148,8 @@ import androidx.compose.ui.zIndex
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.view.drawToBitmap
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -165,8 +180,10 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.LocalContentSwipeTo
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.LocalPanelSettled
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAlpha
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidBlack
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.stoppingAtOnePixel
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.withTabularFigures
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.ImmutableSet
 import kotlinx.collections.immutable.persistentListOf
@@ -247,6 +264,9 @@ class WidgetsViewModel(
 
     private val _widgetPositions = MutableStateFlow<Map<String, WidgetGrid.Cell>>(emptyMap())
     val widgetPositions: StateFlow<Map<String, WidgetGrid.Cell>> = _widgetPositions.asStateFlow()
+
+    private val _gridConfig = MutableStateFlow(prefs.widgetGridConfig)
+    val gridConfig: StateFlow<WidgetLayoutHelper.GridConfig> = _gridConfig.asStateFlow()
 
     // Where a widget dropped from the picker goes once the bind/configure round trip finishes.
     private val pendingCells = mutableMapOf<String, WidgetGrid.Cell>()
@@ -412,7 +432,8 @@ class WidgetsViewModel(
     }
 
     private fun refreshSpans(pinned: List<WidgetInfo> = _pinnedWidgets.value) {
-        val stored = prefs.widgetSpans.mapNotNull(WidgetLayoutHelper::parseSpan).toMap()
+        val gridCols = _gridConfig.value.columns
+        val stored = prefs.widgetSpans.mapNotNull { WidgetLayoutHelper.parseSpan(it, gridCols) }.toMap()
         val pinnedKeys = pinned.map { it.key }.toSet()
         _widgetSpans.value = stored.filterKeys { it in pinnedKeys }
         _widgetPositions.value =
@@ -420,6 +441,14 @@ class WidgetsViewModel(
                 .mapNotNull(WidgetGrid::parseCell)
                 .toMap()
                 .filterKeys { it in pinnedKeys }
+    }
+
+    fun refreshGridConfig() {
+        val latest = prefs.widgetGridConfig
+        if (latest != _gridConfig.value) {
+            _gridConfig.value = latest
+            refreshSpans()
+        }
     }
 
     /** Starts adding [widget]; [cell] is where it was dropped on the grid, `null` for the first free cell. */
@@ -581,17 +610,48 @@ class WidgetsViewModel(
     fun defaultSpan(
         widget: WidgetInfo,
         cellDp: Int = WidgetLayoutHelper.CELL_DP,
-    ): WidgetLayoutHelper.WidgetSpan = WidgetLayoutHelper.defaultSpanFor(widget.provider, cellDp)
+        cellHeightDp: Int = cellDp,
+        gridColumns: Int = _gridConfig.value.columns,
+    ): WidgetLayoutHelper.WidgetSpan = WidgetLayoutHelper.defaultSpanFor(widget.provider, cellDp, cellHeightDp, gridColumns)
 
     fun setWidgetSpan(
         widget: WidgetInfo,
         span: WidgetLayoutHelper.WidgetSpan,
     ) {
-        val next = WidgetLayoutHelper.clampSpan(span)
+        val next = WidgetLayoutHelper.clampSpan(span, _gridConfig.value.columns)
         val current = _widgetSpans.value[widget.key]
         if (current == next) return
         persistSpan(widget.key, next)
         _widgetSpans.value = _widgetSpans.value + (widget.key to next)
+    }
+
+    fun commitGridConfig(
+        nextConfig: WidgetLayoutHelper.GridConfig,
+        baselinePlacements: List<WidgetGrid.Placement>,
+        baselineColumns: Int,
+        screenWidthDp: Int,
+    ) {
+        val coerced = nextConfig.coerceForWidth(screenWidthDp, VoidDimens.screenPadding.value)
+        val rescaled =
+            if (baselinePlacements.isNotEmpty() && coerced.columns != _gridConfig.value.columns) {
+                WidgetGrid.rescalePlacements(baselinePlacements, baselineColumns, coerced.columns)
+            } else {
+                null
+            }
+        prefs.widgetGridConfig = coerced
+        _gridConfig.value = coerced
+        if (rescaled != null) {
+            val rescaledKeys = rescaled.mapTo(HashSet()) { it.key }
+            val nextSpansMap = rescaled.associate { it.key to it.span }
+            val nextPosMap = rescaled.associate { it.key to it.cell }
+            val otherSpanEntries = prefs.widgetSpans.filterNot { WidgetLayoutHelper.parseSpan(it, coerced.columns)?.first in rescaledKeys }
+            val otherPosEntries = prefs.widgetPositions.filterNot { WidgetGrid.parseCell(it)?.first in rescaledKeys }
+            val encodedSpans = otherSpanEntries.toSet() + nextSpansMap.map { (key, span) -> WidgetLayoutHelper.encodeSpan(key, span) }
+            val encodedPositions = otherPosEntries.toSet() + nextPosMap.map { (key, cell) -> WidgetGrid.encodeCell(key, cell) }
+            prefs.saveWidgetLayout(encodedSpans, encodedPositions)
+            _widgetSpans.value = _widgetSpans.value + nextSpansMap
+            _widgetPositions.value = _widgetPositions.value + nextPosMap
+        }
     }
 
     private fun persistSpan(
@@ -645,12 +705,16 @@ private class WidgetDragState {
     }
 }
 
-/** Grid geometry for the current width: square cells of [cellDp] with [spacingDp] gaps. */
+/** Grid geometry for the current width: [columns] columns of [cellWidthDp] × [cellHeightDp] cells with [spacingDp] gaps. */
+@Immutable
 internal data class GridMetrics(
-    val cellDp: Int,
+    val columns: Int,
+    val cellWidthDp: Int,
+    val cellHeightDp: Int,
     val spacingDp: Int,
 ) {
-    val stepDp: Float get() = (cellDp + spacingDp).toFloat()
+    val stepXDp: Float get() = (cellWidthDp + spacingDp).toFloat()
+    val stepYDp: Float get() = (cellHeightDp + spacingDp).toFloat()
 }
 
 /**
@@ -697,9 +761,15 @@ fun WidgetsScreen(
     val widgetIds by viewModel.widgetIds.collectAsStateWithLifecycle()
     val widgetSpans by viewModel.widgetSpans.collectAsStateWithLifecycle()
     val widgetPositions by viewModel.widgetPositions.collectAsStateWithLifecycle()
+    val committedGridConfig by viewModel.gridConfig.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val isLoadingProviders by viewModel.isLoadingProviders.collectAsStateWithLifecycle()
     var showPicker by remember { mutableStateOf(false) }
+    var showGridSheet by remember { mutableStateOf(false) }
+    var isGridScrubbing by remember { mutableStateOf(false) }
+    var baselinePlacements by remember { mutableStateOf<List<WidgetGrid.Placement>>(emptyList()) }
+    var baselineColumns by remember { mutableIntStateOf(committedGridConfig.columns) }
+    var draftGridConfig by remember(committedGridConfig) { mutableStateOf(committedGridConfig) }
     var widgetToRemove by remember { mutableStateOf<WidgetInfo?>(null) }
     var selectedWidgetKey by remember { mutableStateOf<String?>(null) }
     var pendingGrant by remember { mutableStateOf<WidgetGrant?>(null) }
@@ -710,13 +780,46 @@ fun WidgetsScreen(
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scrollState = rememberScrollState()
-    // The grid spans the screen width minus its side padding: four square cells and three gaps.
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    // The same cell size the pre-built views were given (WidgetHostHolder.prewarm), so they need no new size.
-    val metrics =
-        remember(screenWidthDp) {
-            GridMetrics(WidgetLayoutHelper.cellDpFor(screenWidthDp, VoidDimens.screenPadding.value), WidgetLayoutHelper.GRID_SPACING_DP)
+    val committedConfig =
+        remember(committedGridConfig, screenWidthDp) {
+            committedGridConfig.coerceForWidth(screenWidthDp, VoidDimens.screenPadding.value)
         }
+    val committedMetrics =
+        remember(committedConfig, screenWidthDp) {
+            val cellWidth = committedConfig.resolvedCellWidthDp(screenWidthDp, VoidDimens.screenPadding.value)
+            val cellHeight = committedConfig.resolvedRowHeightDp(cellWidth)
+            GridMetrics(
+                columns = committedConfig.columns,
+                cellWidthDp = cellWidth,
+                cellHeightDp = cellHeight,
+                spacingDp = committedConfig.spacingDp,
+            )
+        }
+    val effectiveGridConfig =
+        remember(showGridSheet, draftGridConfig, committedConfig, screenWidthDp) {
+            if (showGridSheet) {
+                draftGridConfig.coerceForWidth(screenWidthDp, VoidDimens.screenPadding.value)
+            } else {
+                committedConfig
+            }
+        }
+    val metrics =
+        remember(effectiveGridConfig, screenWidthDp) {
+            val cellWidth = effectiveGridConfig.resolvedCellWidthDp(screenWidthDp, VoidDimens.screenPadding.value)
+            val cellHeight = effectiveGridConfig.resolvedRowHeightDp(cellWidth)
+            GridMetrics(
+                columns = effectiveGridConfig.columns,
+                cellWidthDp = cellWidth,
+                cellHeightDp = cellHeight,
+                spacingDp = effectiveGridConfig.spacingDp,
+            )
+        }
+    val metricsLatest = rememberUpdatedState(metrics)
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshGridConfig()
+    }
 
     val activityLauncher =
         rememberLauncherForActivityResult(
@@ -781,23 +884,40 @@ fun WidgetsScreen(
     }
 
     val spans =
-        remember(pinnedWidgets, widgetSpans, metrics.cellDp) {
+        remember(pinnedWidgets, widgetSpans, committedMetrics) {
             pinnedWidgets.associate { widget ->
-                widget.key to (widgetSpans[widget.key] ?: viewModel.defaultSpan(widget, metrics.cellDp))
+                val raw =
+                    widgetSpans[widget.key]
+                        ?: viewModel.defaultSpan(
+                            widget = widget,
+                            cellDp = committedMetrics.cellWidthDp,
+                            cellHeightDp = committedMetrics.cellHeightDp,
+                            gridColumns = committedMetrics.columns,
+                        )
+                widget.key to WidgetLayoutHelper.clampSpan(raw, committedMetrics.columns)
             }
         }
     val pinnedKeys = remember(pinnedWidgets) { pinnedWidgets.map { it.key }.toImmutableSet() }
     val immutableAllWidgets = remember(allWidgets) { allWidgets.toImmutableList() }
     val orderedKeys = remember(pinnedWidgets) { pinnedWidgets.map { it.key } }
     val pinnedByKey = remember(pinnedWidgets) { pinnedWidgets.associateBy { it.key } }
+    val committedPlacements =
+        remember(orderedKeys, spans, widgetPositions, committedMetrics.columns) {
+            WidgetGrid.resolve(orderedKeys, widgetPositions, spans, committedMetrics.columns)
+        }
     val placements =
-        remember(orderedKeys, spans, widgetPositions) {
-            WidgetGrid.resolve(orderedKeys, widgetPositions, spans)
+        remember(showGridSheet, baselinePlacements, baselineColumns, effectiveGridConfig.columns, committedPlacements) {
+            if (showGridSheet && baselinePlacements.isNotEmpty()) {
+                WidgetGrid.rescalePlacements(baselinePlacements, baselineColumns, effectiveGridConfig.columns)
+            } else {
+                committedPlacements
+            }
         }
     val placementsLatest = rememberUpdatedState(placements)
     // Widgets without a stored cell or span (new, older layouts, collisions) get theirs saved once.
-    LaunchedEffect(placements) {
-        viewModel.savePlacements(placements)
+    LaunchedEffect(committedPlacements, showGridSheet) {
+        if (showGridSheet) return@LaunchedEffect
+        viewModel.savePlacements(committedPlacements)
         pinnedWidgets.forEach { widget ->
             if (widgetSpans[widget.key] == null) spans[widget.key]?.let { viewModel.setWidgetSpan(widget, it) }
         }
@@ -806,21 +926,24 @@ fun WidgetsScreen(
     // Isolated from root composition: dropCell is computed inside derivedStateOf and read only
     // in WidgetGridCanvas's draw phase, WidgetDragGhost's offset lambda, and drop commit.
     val dropCellState =
-        remember(dragState, density, metrics) {
+        remember(dragState, density) {
             derivedStateOf {
                 val current = dragState.session ?: return@derivedStateOf null
                 dragState.scrollTick
+                val m = metricsLatest.value
                 val topLeft = dragState.pointerInRoot - current.grab - refs.gridOrigin
                 val wanted =
                     WidgetGrid.cellAt(
                         xDp = with(density) { topLeft.x.toDp().value },
                         yDp = with(density) { topLeft.y.toDp().value },
-                        stepDp = metrics.stepDp,
+                        stepXDp = m.stepXDp,
+                        stepYDp = m.stepYDp,
                         span = current.span,
+                        columns = m.columns,
                     )
                 val currentPlacements = placementsLatest.value
                 val others = currentPlacements.filterNot { it.key == current.widget.key }
-                WidgetGrid.nearestFreeCell(others, current.widget.key, current.span, wanted)
+                WidgetGrid.nearestFreeCell(others, current.widget.key, current.span, wanted, m.columns)
             }
         }
 
@@ -869,7 +992,7 @@ fun WidgetsScreen(
     val headerState = remember { RevealHeaderState() }
     val settleSpec = motion.defaultSpatialSpec<Float>()
     val settleSpecLatest = rememberUpdatedState(settleSpec)
-    val headerEnabled by rememberUpdatedState(!editing && !showPicker && !headerPinnedOpen)
+    val headerEnabled by rememberUpdatedState(!editing && !showPicker && !showGridSheet && !headerPinnedOpen)
     val flingVelocityPx = with(density) { VoidDimens.widgetHeaderFlingVelocity.toPx() }
     val revealConnection =
         remember(headerState, flingVelocityPx) {
@@ -882,10 +1005,31 @@ fun WidgetsScreen(
         }
     // It is out while the screen is empty and nothing else is going on, away while a widget is being
     // customized or added, and otherwise (a screen with widgets) opened from the strip at the top.
-    val headerForcedOpen = headerPinnedOpen && !editing && !showPicker
-    LaunchedEffect(headerForcedOpen, editing, showPicker) {
+    val headerForcedOpen = headerPinnedOpen && !editing && !showPicker && !showGridSheet
+    LaunchedEffect(headerForcedOpen, editing, showPicker, showGridSheet) {
         if (headerForcedOpen) headerState.show(settleSpec) else headerState.hide(settleSpec)
     }
+
+    fun openGridSheet() {
+        baselinePlacements = committedPlacements
+        baselineColumns = committedConfig.columns
+        draftGridConfig = committedConfig
+        selectedWidgetKey = null
+        scope.launch { headerState.hide(settleSpec) }
+        showGridSheet = true
+    }
+
+    fun commitAndCloseGridSheet() {
+        isGridScrubbing = false
+        viewModel.commitGridConfig(
+            nextConfig = draftGridConfig,
+            baselinePlacements = baselinePlacements,
+            baselineColumns = baselineColumns,
+            screenWidthDp = screenWidthDp,
+        )
+        showGridSheet = false
+    }
+
     // Leaving customize mode with the system Back puts the widget down instead of leaving the screen,
     // and an open header closes first, the way a sheet does.
     val headerHidden by remember { derivedStateOf { headerState.isHidden } }
@@ -925,6 +1069,7 @@ fun WidgetsScreen(
                 placement = placement,
                 resizesHorizontally = provider != null && provider.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0,
                 resizesVertically = provider != null && provider.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0,
+                columns = effectiveGridConfig.columns,
             )
         }
     // The bar's measured height, so a picked widget can be scrolled clear of it.
@@ -975,16 +1120,17 @@ fun WidgetsScreen(
                         .onGloballyPositioned { refs.viewport = it.boundsInRoot() }
                         .nestedScroll(revealConnection),
             ) {
-                val visibleRows = ((maxHeight - VoidDimens.sectionSpacing * 2).value / metrics.stepDp).toInt()
-                val rows by remember(placements, editing, visibleRows, dragSession) {
+                val visibleRows = ((maxHeight - VoidDimens.sectionSpacing * 2).value / metrics.stepYDp).toInt().coerceAtLeast(1)
+                val rows by remember(placements, editing, showGridSheet, visibleRows, dragSession) {
                     derivedStateOf {
                         maxOf(
-                            WidgetGrid.rowCount(placements) + if (editing) 1 else 0,
+                            WidgetGrid.rowCount(placements) + if (editing || showGridSheet) 1 else 0,
                             dropCellState.value?.let { it.row + (dragSession?.span?.rows ?: 1) } ?: 0,
-                            if (editing) visibleRows else 0,
+                            if (editing || showGridSheet) visibleRows else 0,
                         )
                     }
                 }
+                val rowsLatest = rememberUpdatedState(rows)
 
                 Column(
                     modifier =
@@ -993,9 +1139,9 @@ fun WidgetsScreen(
                             .verticalScroll(scrollState, enabled = dragSession == null),
                 ) {
                     WidgetGridCanvas(
-                        rows = rows,
-                        metrics = metrics,
-                        showCells = editing,
+                        rowsProvider = { rowsLatest.value },
+                        metricsProvider = { metricsLatest.value },
+                        showCells = editing || showGridSheet,
                         dropCellProvider = { dropCellState.value },
                         dropSpan = dragSession?.span,
                         onBackgroundTap = {
@@ -1016,12 +1162,16 @@ fun WidgetsScreen(
                         placements.forEach { placement ->
                             val widget = pinnedByKey[placement.key] ?: return@forEach
                             val widgetId = widgetIds[placement.key] ?: return@forEach
+                            val committedPlacement = committedPlacements.firstOrNull { it.key == placement.key } ?: placement
                             key(placement.key) {
                                 LiveWidgetItem(
                                     widget = widget,
                                     widgetId = widgetId,
                                     placement = placement,
-                                    metrics = metrics,
+                                    committedSpan = committedPlacement.span,
+                                    committedMetrics = committedMetrics,
+                                    isScrubbing = isGridScrubbing,
+                                    metricsProvider = { metricsLatest.value },
                                     viewBuilt = placement.key in builtKeys.value,
                                     resizeSteps = if (selectedWidgetKey == widget.key) selectedSteps else null,
                                     selected = selectedWidgetKey == widget.key,
@@ -1050,7 +1200,7 @@ fun WidgetsScreen(
                                     onMoveEnd = { endDrag(commit = true) },
                                     onMoveBy = { columns, rowsDelta ->
                                         val others = placements.filterNot { it.key == widget.key }
-                                        WidgetGrid.moved(others, placement, columns, rowsDelta)?.let { cell ->
+                                        WidgetGrid.moved(others, placement, columns, rowsDelta, effectiveGridConfig.columns)?.let { cell ->
                                             viewModel.savePlacements(
                                                 placements.map { if (it.key == widget.key) it.copy(cell = cell) else it },
                                             )
@@ -1062,7 +1212,9 @@ fun WidgetsScreen(
                         }
                     }
                     // Room under the last widget for the edit bar, so any widget can be scrolled clear of it.
-                    if (selectedWidgetKey != null) Spacer(Modifier.height(with(density) { editBarReservePx.toDp() }))
+                    if (selectedWidgetKey != null || showGridSheet) {
+                        Spacer(Modifier.height(with(density) { editBarReservePx.toDp() }))
+                    }
                 }
 
                 when {
@@ -1095,7 +1247,7 @@ fun WidgetsScreen(
         // The strip under the status bar that opens the header: drag down on it or tap it. The grid
         // starts below it, so it never competes with a widget for a touch.
         val stripActive by remember { derivedStateOf { !headerState.isFullyShown } }
-        if (!headerPinnedOpen && !editing && !showPicker && stripActive) {
+        if (!headerPinnedOpen && !editing && !showPicker && !showGridSheet && stripActive) {
             RevealPullZone(
                 state = headerState,
                 description = showOptionsLabel,
@@ -1120,6 +1272,7 @@ fun WidgetsScreen(
         if (panelSettled) {
             WidgetsHeader(
                 onAddWidget = { showPicker = true },
+                onOpenGrid = ::openGridSheet,
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)
@@ -1132,7 +1285,7 @@ fun WidgetsScreen(
         }
 
         AnimatedVisibility(
-            visible = selectedWidget != null && dragSession == null,
+            visible = selectedWidget != null && dragSession == null && !showGridSheet,
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -1160,6 +1313,7 @@ fun WidgetsScreen(
                     steps = selectedSteps ?: WidgetGrid.ResizeSteps(null, null, null, null),
                     hasSettings = barTarget.provider.configure != null && widgetId != null,
                     onResize = { span -> viewModel.setWidgetSpan(barTarget, span) },
+                    onOpenGrid = ::openGridSheet,
                     onSettings = {
                         val configure = barTarget.provider.configure
                         if (configure != null && widgetId != null) {
@@ -1176,6 +1330,44 @@ fun WidgetsScreen(
             }
         }
 
+        WidgetGridCustomizeSheet(
+            visible = showGridSheet,
+            config = effectiveGridConfig,
+            maxColumns =
+                WidgetLayoutHelper.maxColumnsForWidth(
+                    screenWidthDp = screenWidthDp,
+                    sidePaddingDp = VoidDimens.screenPadding.value,
+                    spacingDp = effectiveGridConfig.spacingDp,
+                ),
+            resolvedCellWidthDp = metrics.cellWidthDp,
+            onDraftChange = { next, scrubbing ->
+                isGridScrubbing = scrubbing
+                draftGridConfig = next
+            },
+            onCommit = { next ->
+                isGridScrubbing = false
+                draftGridConfig = next
+                viewModel.commitGridConfig(
+                    nextConfig = next,
+                    baselinePlacements = baselinePlacements,
+                    baselineColumns = baselineColumns,
+                    screenWidthDp = screenWidthDp,
+                )
+            },
+            onReset = {
+                val resetConfig = WidgetLayoutHelper.GridConfig()
+                isGridScrubbing = false
+                draftGridConfig = resetConfig
+                viewModel.commitGridConfig(
+                    nextConfig = resetConfig,
+                    baselinePlacements = baselinePlacements,
+                    baselineColumns = baselineColumns,
+                    screenWidthDp = screenWidthDp,
+                )
+            },
+            onDismiss = ::commitAndCloseGridSheet,
+        )
+
         WidgetPickerPanel(
             visible = showPicker,
             dragging = dragSession?.isNew == true,
@@ -1185,11 +1377,17 @@ fun WidgetsScreen(
             loadPreview = viewModel::previewBitmapFor,
             cachedPreview = viewModel::cachedPreviewBitmap,
             ghostSizeFor = { widget ->
-                val span = viewModel.defaultSpan(widget, metrics.cellDp)
+                val span =
+                    viewModel.defaultSpan(
+                        widget = widget,
+                        cellDp = metrics.cellWidthDp,
+                        cellHeightDp = metrics.cellHeightDp,
+                        gridColumns = metrics.columns,
+                    )
                 with(density) {
                     Size(
-                        WidgetGrid.extentDp(span.columns, metrics.cellDp, metrics.spacingDp).dp.toPx(),
-                        WidgetGrid.extentDp(span.rows, metrics.cellDp, metrics.spacingDp).dp.toPx(),
+                        WidgetGrid.extentDp(span.columns, metrics.cellWidthDp, metrics.spacingDp).dp.toPx(),
+                        WidgetGrid.extentDp(span.rows, metrics.cellHeightDp, metrics.spacingDp).dp.toPx(),
                     )
                 }
             },
@@ -1205,7 +1403,13 @@ fun WidgetsScreen(
                     session =
                         WidgetDragSession(
                             widget = widget,
-                            span = viewModel.defaultSpan(widget, metrics.cellDp),
+                            span =
+                                viewModel.defaultSpan(
+                                    widget = widget,
+                                    cellDp = metrics.cellWidthDp,
+                                    cellHeightDp = metrics.cellHeightDp,
+                                    gridColumns = metrics.columns,
+                                ),
                             isNew = true,
                             grab = Offset(ghost.width / 2f, ghost.height / 2f),
                         ),
@@ -1226,8 +1430,8 @@ fun WidgetsScreen(
                     val topLeft = dragState.pointerInRoot - current.grab - refs.screenOrigin
                     IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt())
                 },
-                widthDp = WidgetGrid.extentDp(current.span.columns, metrics.cellDp, metrics.spacingDp),
-                heightDp = WidgetGrid.extentDp(current.span.rows, metrics.cellDp, metrics.spacingDp),
+                widthDp = WidgetGrid.extentDp(current.span.columns, metrics.cellWidthDp, metrics.spacingDp),
+                heightDp = WidgetGrid.extentDp(current.span.rows, metrics.cellHeightDp, metrics.spacingDp),
             )
         }
     }
@@ -1235,7 +1439,12 @@ fun WidgetsScreen(
     widgetToRemove?.let { widget ->
         AlertDialog(
             onDismissRequest = { widgetToRemove = null },
-            title = { Text(stringResource(R.string.widget_remove_title)) },
+            title = {
+                Text(
+                    stringResource(R.string.widget_remove_title),
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                )
+            },
             text = {
                 Text(
                     stringResource(R.string.widget_remove_message, widget.label),
@@ -1250,12 +1459,16 @@ fun WidgetsScreen(
                         selectedWidgetKey = null
                         widgetToRemove = null
                     },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
                     Text(stringResource(R.string.remove), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { widgetToRemove = null }) {
+                TextButton(
+                    onClick = { widgetToRemove = null },
+                    shapes = ButtonDefaults.shapes(),
+                ) {
                     Text(stringResource(R.string.cancel))
                 }
             },
@@ -1264,14 +1477,16 @@ fun WidgetsScreen(
 }
 
 /**
- * The grid area: [rows] rows of square cells. While editing ([showCells]) every cell is outlined and
- * the cell a held widget would land on ([dropCellProvider], [dropSpan]) is highlighted in the draw
- * phase without recomposing the grid or its children. A tap on an empty part leaves edit mode.
+ * The grid area: rows of [GridMetrics.cellWidthDp] × [GridMetrics.cellHeightDp] cells. While editing
+ * ([showCells]) a subtle monochrome micro-dot matrix marks cell intersections, and the cell a held
+ * widget would land on ([dropCellProvider], [dropSpan]) is highlighted in the draw phase.
+ * Reading [metricsProvider] and [rowsProvider] inside [Modifier.layout] and [Modifier.drawWithCache]
+ * lets live grid slider scrubs skip the Composition phase entirely.
  */
 @Composable
 private fun WidgetGridCanvas(
-    rows: Int,
-    metrics: GridMetrics,
+    rowsProvider: () -> Int,
+    metricsProvider: () -> GridMetrics,
     showCells: Boolean,
     dropCellProvider: () -> WidgetGrid.Cell?,
     dropSpan: WidgetLayoutHelper.WidgetSpan?,
@@ -1279,52 +1494,80 @@ private fun WidgetGridCanvas(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val cellColor = MaterialTheme.colorScheme.outlineVariant
+    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = VoidAlpha.gridGuideDot)
     val dropColor = MaterialTheme.colorScheme.primary
     val onBackgroundTapLatest = rememberUpdatedState(onBackgroundTap)
-    val heightDp = if (rows > 0) WidgetGrid.extentDp(rows, metrics.cellDp, metrics.spacingDp) else 0
+    val showCellsLatest = rememberUpdatedState(showCells)
+    val dropSpanLatest = rememberUpdatedState(dropSpan)
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .height(heightDp.dp)
-                .pointerInput(Unit) { detectTapGestures { onBackgroundTapLatest.value() } }
-                .drawBehind {
-                    val step = metrics.stepDp.dp.toPx()
-                    val cell = metrics.cellDp.dp.toPx()
+                .layout { measurable, constraints ->
+                    val rows = rowsProvider()
+                    val m = metricsProvider()
+                    val heightDp = if (rows > 0) WidgetGrid.extentDp(rows, m.cellHeightDp, m.spacingDp) else 0
+                    val heightPx = heightDp.dp.roundToPx().coerceAtLeast(0)
+                    val placeable = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
+                    layout(placeable.width, heightPx) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }.pointerInput(Unit) { detectTapGestures { onBackgroundTapLatest.value() } }
+                .drawWithCache {
                     val radius = CornerRadius(VoidDimens.sectionSpacing.toPx())
-                    if (showCells) {
-                        val borderStroke = Stroke(width = VoidDimens.hairlineBorderWidth.toPx())
-                        for (row in 0 until rows) {
-                            for (column in 0 until WidgetLayoutHelper.GRID_COLUMNS) {
-                                drawRoundRect(
-                                    color = cellColor,
-                                    topLeft = Offset(column * step, row * step),
-                                    size = Size(cell, cell),
-                                    cornerRadius = radius,
-                                    style = borderStroke,
-                                )
+                    val dotRadius = VoidDimens.gridGuideDotRadius.toPx()
+                    val dropFill = dropColor.copy(alpha = VoidAlpha.dropCellFill)
+                    val dropStroke = Stroke(VoidDimens.widgetOutlineWidth.toPx())
+                    onDrawBehind {
+                        val m = metricsProvider()
+                        val rows = rowsProvider()
+                        val stepX = m.stepXDp.dp.toPx()
+                        val stepY = m.stepYDp.dp.toPx()
+                        val spacingPx = m.spacingDp.dp.toPx()
+                        if (showCellsLatest.value && rows > 0) {
+                            val halfGap = spacingPx / 2f
+                            for (row in 0..rows) {
+                                val y =
+                                    when (row) {
+                                        0 -> dotRadius
+                                        rows -> (size.height - dotRadius).coerceAtLeast(dotRadius)
+                                        else -> (row * stepY - halfGap).coerceIn(dotRadius, size.height - dotRadius)
+                                    }
+                                for (column in 0..m.columns) {
+                                    val x =
+                                        when (column) {
+                                            0 -> dotRadius
+                                            m.columns -> (size.width - dotRadius).coerceAtLeast(dotRadius)
+                                            else -> (column * stepX - halfGap).coerceIn(dotRadius, size.width - dotRadius)
+                                        }
+                                    drawCircle(
+                                        color = dotColor,
+                                        radius = dotRadius,
+                                        center = Offset(x, y),
+                                    )
+                                }
                             }
                         }
-                    }
-                    val dropCell = dropCellProvider()
-                    if (dropCell != null && dropSpan != null) {
-                        val width = WidgetGrid.extentDp(dropSpan.columns, metrics.cellDp, metrics.spacingDp).dp.toPx()
-                        val height = WidgetGrid.extentDp(dropSpan.rows, metrics.cellDp, metrics.spacingDp).dp.toPx()
-                        val topLeft = Offset(dropCell.column * step, dropCell.row * step)
-                        drawRoundRect(
-                            color = dropColor.copy(alpha = VoidAlpha.dropCellFill),
-                            topLeft = topLeft,
-                            size = Size(width, height),
-                            cornerRadius = radius,
-                        )
-                        drawRoundRect(
-                            color = dropColor,
-                            topLeft = topLeft,
-                            size = Size(width, height),
-                            cornerRadius = radius,
-                            style = Stroke(VoidDimens.widgetOutlineWidth.toPx()),
-                        )
+                        val dropCell = dropCellProvider()
+                        val activeDropSpan = dropSpanLatest.value
+                        if (dropCell != null && activeDropSpan != null) {
+                            val width = WidgetGrid.extentDp(activeDropSpan.columns, m.cellWidthDp, m.spacingDp).dp.toPx()
+                            val height = WidgetGrid.extentDp(activeDropSpan.rows, m.cellHeightDp, m.spacingDp).dp.toPx()
+                            val topLeft = Offset(dropCell.column * stepX, dropCell.row * stepY)
+                            drawRoundRect(
+                                color = dropFill,
+                                topLeft = topLeft,
+                                size = Size(width, height),
+                                cornerRadius = radius,
+                            )
+                            drawRoundRect(
+                                color = dropColor,
+                                topLeft = topLeft,
+                                size = Size(width, height),
+                                cornerRadius = radius,
+                                style = dropStroke,
+                            )
+                        }
                     }
                 },
     ) {
@@ -1338,7 +1581,10 @@ private fun LiveWidgetItem(
     widget: WidgetInfo,
     widgetId: Int,
     placement: WidgetGrid.Placement,
-    metrics: GridMetrics,
+    committedSpan: WidgetLayoutHelper.WidgetSpan,
+    committedMetrics: GridMetrics,
+    isScrubbing: Boolean,
+    metricsProvider: () -> GridMetrics,
     viewBuilt: Boolean,
     resizeSteps: WidgetGrid.ResizeSteps?,
     selected: Boolean,
@@ -1354,8 +1600,8 @@ private fun LiveWidgetItem(
     onResize: (WidgetLayoutHelper.WidgetSpan) -> Unit,
 ) {
     val span = placement.span
-    val widthDp = WidgetGrid.extentDp(span.columns, metrics.cellDp, metrics.spacingDp)
-    val heightDp = WidgetGrid.extentDp(span.rows, metrics.cellDp, metrics.spacingDp)
+    val committedWidthDp = WidgetGrid.extentDp(committedSpan.columns, committedMetrics.cellWidthDp, committedMetrics.spacingDp)
+    val committedHeightDp = WidgetGrid.extentDp(committedSpan.rows, committedMetrics.cellHeightDp, committedMetrics.spacingDp)
     val density = LocalDensity.current
     val motion = MaterialTheme.motionScheme
     val shape = MaterialTheme.shapes.largeIncreased
@@ -1372,19 +1618,19 @@ private fun LiveWidgetItem(
     // The item stays in place while held (a snapshot follows the finger), so its coordinates stay valid.
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val hostView = remember { arrayOfNulls<View>(1) }
-    val target =
-        with(density) {
-            IntOffset(
-                (placement.cell.column * metrics.stepDp).dp.roundToPx(),
-                (placement.cell.row * metrics.stepDp).dp.roundToPx(),
-            )
+    val glideOffset = remember { Animatable(IntOffset.Zero, IntOffset.VectorConverter) }
+    var previousCell by remember { mutableStateOf(placement.cell) }
+    val glideSpec = motion.defaultSpatialSpec<IntOffset>().stoppingAtOnePixel()
+    LaunchedEffect(placement.cell) {
+        if (previousCell != placement.cell) {
+            val m = metricsProvider()
+            val dx = with(density) { ((previousCell.column - placement.cell.column) * m.stepXDp).dp.roundToPx() }
+            val dy = with(density) { ((previousCell.row - placement.cell.row) * m.stepYDp).dp.roundToPx() }
+            previousCell = placement.cell
+            glideOffset.snapTo(IntOffset(dx, dy) + glideOffset.value)
+            glideOffset.animateTo(IntOffset.Zero, glideSpec)
         }
-    // A widget that changes cell glides there on the theme's spatial spring instead of jumping.
-    val offset by animateIntOffsetAsState(
-        target,
-        motion.defaultSpatialSpec<IntOffset>().stoppingAtOnePixel(),
-        label = "widget_cell",
-    )
+    }
     // Picking a widget lifts it a little and quiets the others, so the one being customized is obvious.
     val lift by animateFloatAsState(if (selected) SELECTED_SCALE else 1f, motion.defaultSpatialSpec(), label = "widget_lift")
     val quiet by animateFloatAsState(if (dimmed) VoidAlpha.widgetSelectedDim else 1f, motion.defaultEffectsSpec(), label = "widget_quiet")
@@ -1410,9 +1656,31 @@ private fun LiveWidgetItem(
     Box(
         modifier =
             Modifier
-                .offset { offset }
-                .size(widthDp.dp, heightDp.dp)
-                .zIndex(if (selected) 1f else 0f)
+                .offset {
+                    val m = metricsProvider()
+                    IntOffset(
+                        (placement.cell.column * m.stepXDp).dp.roundToPx(),
+                        (placement.cell.row * m.stepYDp).dp.roundToPx(),
+                    ) + glideOffset.value
+                }.layout { measurable, _ ->
+                    val m = metricsProvider()
+                    val widthPx =
+                        WidgetGrid
+                            .extentDp(span.columns, m.cellWidthDp, m.spacingDp)
+                            .dp
+                            .roundToPx()
+                            .coerceAtLeast(1)
+                    val heightPx =
+                        WidgetGrid
+                            .extentDp(span.rows, m.cellHeightDp, m.spacingDp)
+                            .dp
+                            .roundToPx()
+                            .coerceAtLeast(1)
+                    val placeable = measurable.measure(Constraints.fixed(widthPx, heightPx))
+                    layout(widthPx, heightPx) {
+                        placeable.placeRelative(0, 0)
+                    }
+                }.zIndex(if (selected) 1f else 0f)
                 .graphicsLayer {
                     alpha = (if (lifted) VoidAlpha.widgetLifted else 1f) * quiet
                     scaleX = lift
@@ -1551,7 +1819,7 @@ private fun LiveWidgetItem(
                     try {
                         // The view kept from an earlier visit (or built ahead of time) comes back as it was.
                         WidgetHostHolder.obtainView(ctx, widgetId, widget.provider).also { view ->
-                            WidgetHostHolder.applySize(view, widgetId, widthDp, heightDp)
+                            WidgetHostHolder.applySize(view, widgetId, committedWidthDp, committedHeightDp)
                         }
                     } catch (e: Exception) {
                         Log.w(TAG, "widget_view_failed reason=${e.javaClass.simpleName}")
@@ -1567,9 +1835,10 @@ private fun LiveWidgetItem(
                 // put the kept view back (WidgetHostHolder only reuses a view without a parent).
                 onRelease = { view -> (view.parent as? ViewGroup)?.removeView(view) },
                 update = { view ->
-                    // Options go out only when the size changed (each one makes the provider render again).
+                    // Options go out only when not scrubbing and size actually changed (avoids Binder IPC floods).
+                    if (isScrubbing) return@AndroidView
                     val host = view as? AppWidgetHostView ?: return@AndroidView
-                    WidgetHostHolder.applySize(host, widgetId, widthDp, heightDp)
+                    WidgetHostHolder.applySize(host, widgetId, committedWidthDp, committedHeightDp)
                 },
             )
         }
@@ -1837,7 +2106,7 @@ internal fun WidgetPickerPanelContent(
                                             .semantics { heading() },
                                 )
                                 LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(VoidDimens.sectionSpacing - VoidDimens.compactSpacing),
+                                    horizontalArrangement = Arrangement.spacedBy(VoidDimens.widgetPickerRowGap),
                                     contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding),
                                 ) {
                                     items(
@@ -1949,7 +2218,7 @@ private fun WidgetPickerCard(
             color = if (pinned) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = VoidDimens.rowSpacing - VoidDimens.compactSpacing / 2),
+            modifier = Modifier.padding(top = VoidDimens.widgetPickerLabelTop),
         )
     }
 }
@@ -1995,6 +2264,279 @@ private fun WidgetPickerPanelPreview() {
                 onDrag = {},
                 onDragEnd = {},
                 onDragCancel = {},
+            )
+        }
+    }
+}
+
+/**
+ * Low-obstruction live Widget Grid customization sheet: sits cleanly over the bottom edge with a
+ * subtle scrim so 60%+ of the real widgets remain unobscured while adjusting columns, row height,
+ * and cell spacing in real time.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun WidgetGridCustomizeSheet(
+    visible: Boolean,
+    config: WidgetLayoutHelper.GridConfig,
+    maxColumns: Int,
+    resolvedCellWidthDp: Int,
+    onDraftChange: (WidgetLayoutHelper.GridConfig, scrubbing: Boolean) -> Unit,
+    onCommit: (WidgetLayoutHelper.GridConfig) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    NavigationBackHandler(
+        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
+        isBackEnabled = visible,
+        onBackCompleted = onDismiss,
+    )
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+            exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(VoidBlack.copy(alpha = VoidAlpha.liveSheetScrim))
+                        .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+            )
+        }
+        AnimatedVisibility(
+            visible = visible,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter =
+                slideInVertically(MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>().stoppingAtOnePixel()) { it } +
+                    fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()),
+            exit =
+                slideOutVertically(MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>().stoppingAtOnePixel()) { it } +
+                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()),
+        ) {
+            WidgetGridCustomizeSheetContent(
+                config = config,
+                maxColumns = maxColumns,
+                resolvedCellWidthDp = resolvedCellWidthDp,
+                onDraftChange = onDraftChange,
+                onCommit = onCommit,
+                onReset = onReset,
+                onDismiss = onDismiss,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun WidgetGridCustomizeSheetContent(
+    config: WidgetLayoutHelper.GridConfig,
+    maxColumns: Int,
+    resolvedCellWidthDp: Int,
+    onDraftChange: (WidgetLayoutHelper.GridConfig, scrubbing: Boolean) -> Unit,
+    onCommit: (WidgetLayoutHelper.GridConfig) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val columnOptions = (WidgetLayoutHelper.MIN_GRID_COLUMNS..maxColumns.coerceAtLeast(WidgetLayoutHelper.MIN_GRID_COLUMNS)).toList()
+    val effectiveRowHeight = config.resolvedRowHeightDp(resolvedCellWidthDp)
+    val rowHeightLabel =
+        if (config.rowHeightDp <= 0) {
+            stringResource(R.string.widget_grid_row_height_auto, resolvedCellWidthDp)
+        } else {
+            stringResource(R.string.widget_grid_row_height_dp, effectiveRowHeight)
+        }
+    val spacingLabel = stringResource(R.string.widget_grid_spacing_dp, config.spacingDp)
+
+    Surface(
+        shape = MaterialTheme.shapes.extraLargeIncreased.copy(bottomStart = ZeroCornerSize, bottomEnd = ZeroCornerSize),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(VoidDimens.hairlineBorderWidth, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = VoidDimens.screenPadding)
+                    .padding(bottom = VoidDimens.sectionSpacing),
+            verticalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
+        ) {
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                BottomSheetDefaults.DragHandle()
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.widget_grid_title),
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                TextButton(
+                    onClick = onReset,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(R.string.widget_grid_reset))
+                }
+                FilledTonalButton(
+                    onClick = onDismiss,
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Text(stringResource(R.string.done))
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(VoidDimens.compactSpacing)) {
+                Text(
+                    text = stringResource(R.string.widget_grid_columns),
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                ) {
+                    columnOptions.forEachIndexed { index, colCount ->
+                        ToggleButton(
+                            checked = config.columns == colCount,
+                            onCheckedChange = { onCommit(config.copy(columns = colCount)) },
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .semantics { role = Role.RadioButton },
+                            shapes =
+                                when {
+                                    columnOptions.size == 1 -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                                    index == columnOptions.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                                },
+                        ) {
+                            Text(
+                                text = "$colCount",
+                                style = MaterialTheme.typography.labelLarge.withTabularFigures(),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.widget_grid_row_height),
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (config.rowHeightDp > 0) {
+                        TextButton(
+                            onClick = { onCommit(config.copy(rowHeightDp = 0)) },
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(stringResource(R.string.widget_grid_square))
+                        }
+                    }
+                    Text(
+                        text = rowHeightLabel,
+                        style = MaterialTheme.typography.labelLarge.withTabularFigures(),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                val rowRange =
+                    WidgetLayoutHelper.MIN_ROW_HEIGHT_DP.toFloat()..WidgetLayoutHelper.MAX_ROW_HEIGHT_DP.toFloat()
+                val rowSliderState =
+                    remember(rowRange) {
+                        SliderState(value = effectiveRowHeight.toFloat(), trackRange = rowRange)
+                    }
+                LaunchedEffect(effectiveRowHeight) {
+                    if (rowSliderState.value.roundToInt() != effectiveRowHeight) {
+                        rowSliderState.value = effectiveRowHeight.toFloat()
+                    }
+                }
+                Slider(
+                    state = rowSliderState,
+                    onValueChange = { raw ->
+                        rowSliderState.value = raw
+                        onDraftChange(config.copy(rowHeightDp = raw.roundToInt()), true)
+                    },
+                    onValueChangeFinished = {
+                        onCommit(config)
+                    },
+                    modifier = Modifier.semantics { stateDescription = rowHeightLabel },
+                )
+            }
+
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.widget_grid_spacing),
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = spacingLabel,
+                        style = MaterialTheme.typography.labelLarge.withTabularFigures(),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                val spacingRange =
+                    WidgetLayoutHelper.MIN_GRID_SPACING_DP.toFloat()..WidgetLayoutHelper.MAX_GRID_SPACING_DP.toFloat()
+                val spacingSliderState =
+                    remember(spacingRange) {
+                        SliderState(value = config.spacingDp.toFloat(), trackRange = spacingRange)
+                    }
+                LaunchedEffect(config.spacingDp) {
+                    if (spacingSliderState.value.roundToInt() != config.spacingDp) {
+                        spacingSliderState.value = config.spacingDp.toFloat()
+                    }
+                }
+                Slider(
+                    state = spacingSliderState,
+                    onValueChange = { raw ->
+                        spacingSliderState.value = raw
+                        onDraftChange(config.copy(spacingDp = raw.roundToInt()), true)
+                    },
+                    onValueChangeFinished = {
+                        onCommit(config)
+                    },
+                    modifier = Modifier.semantics { stateDescription = spacingLabel },
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF000000)
+@Composable
+private fun WidgetGridCustomizeSheetPreview() {
+    VoidAppTheme(dynamicColor = false) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            WidgetGridCustomizeSheetContent(
+                config = WidgetLayoutHelper.GridConfig(columns = 6, rowHeightDp = 56, spacingDp = 6),
+                maxColumns = 8,
+                resolvedCellWidthDp = 54,
+                onDraftChange = { _, _ -> },
+                onCommit = {},
+                onReset = {},
+                onDismiss = {},
             )
         }
     }

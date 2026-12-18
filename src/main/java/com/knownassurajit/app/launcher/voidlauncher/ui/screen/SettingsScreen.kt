@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.AppSettingsAlt
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Brightness4
+import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.EditNote
@@ -48,6 +50,7 @@ import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatLineSpacing
 import androidx.compose.material.icons.outlined.FormatListNumbered
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.HorizontalSplit
 import androidx.compose.material.icons.outlined.Info
@@ -77,11 +80,13 @@ import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.WidthNormal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -145,6 +150,8 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.FeatureAvailability
 import com.knownassurajit.app.launcher.voidlauncher.helper.FontRepository
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.PrivateSpaceHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetGrid
+import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.getApplicationInfoCompat
 import com.knownassurajit.app.launcher.voidlauncher.helper.queryIntentActivitiesCompat
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.FontPicker
@@ -185,6 +192,8 @@ import android.provider.Settings as AndroidSettings
 private const val TAG = "SettingsScreen"
 private const val HOME_PREVIEW_CARD_SCALE = 0.42f
 private const val TRANSITION_SLIDE_FRACTION = 4
+private const val APP_PICKER_HEIGHT_FRACTION = 0.88f
+private const val WIDGET_GRID_CONNECTED_MAX_OPTIONS = 5
 
 val LocalSettingsPrefs = staticCompositionLocalOf<Prefs> { error("LocalSettingsPrefs missing") }
 
@@ -257,11 +266,26 @@ fun SettingsScreen(onBack: () -> Unit) {
     var enableWidgets by remember { mutableStateOf(prefs.enableWidgets) }
     var enableNotes by remember { mutableStateOf(prefs.enableNotes) }
     var notesTitleAlignment by remember { mutableIntStateOf(prefs.notesTitleAlignment) }
+    var widgetGridColumns by remember { mutableIntStateOf(prefs.widgetGridColumns) }
+    var widgetGridRowHeightDp by remember { mutableIntStateOf(prefs.widgetGridRowHeightDp) }
+    var widgetGridSpacingDp by remember { mutableIntStateOf(prefs.widgetGridSpacingDp) }
+    var baselineGridColumns by remember { mutableIntStateOf(prefs.widgetGridColumns) }
+    var baselineWidgetPlacements by remember { mutableStateOf(snapshotWidgetPlacements(prefs, prefs.widgetGridColumns)) }
     var animationSpeed by remember { mutableStateOf(prefs.animationSpeed) }
     var contentSwipeToBack by remember { mutableStateOf(prefs.contentSwipeToBack) }
     var privateSpacePlacement by remember { mutableStateOf(prefs.privateSpacePlacement) }
     var searchQuery by remember { mutableStateOf("") }
     var currentCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val currentCols = prefs.widgetGridColumns
+        widgetGridColumns = currentCols
+        widgetGridRowHeightDp = prefs.widgetGridRowHeightDp
+        widgetGridSpacingDp = prefs.widgetGridSpacingDp
+        baselineGridColumns = currentCols
+        baselineWidgetPlacements = snapshotWidgetPlacements(prefs, currentCols)
+    }
 
     val isPrivateSpaceConfigured = remember(context) { PrivateSpaceHelper.getPrivateSpaceProfile(context) != null }
     val privateSpaceAvailable = remember(context) { FeatureAvailability.isPrivateSpaceAvailable(context) }
@@ -525,6 +549,23 @@ fun SettingsScreen(onBack: () -> Unit) {
         notesTitleAlignment = it
         prefs.notesTitleAlignment = it
     }
+    val onWidgetGridConfigChange: (WidgetLayoutHelper.GridConfig) -> Unit = { next ->
+        val coerced = next.coerceForWidth(screenWidthDp, VoidDimens.screenPadding.value)
+        val previousCols = widgetGridColumns
+        widgetGridColumns = coerced.columns
+        widgetGridRowHeightDp = coerced.rowHeightDp
+        widgetGridSpacingDp = coerced.spacingDp
+        prefs.widgetGridConfig = coerced
+        if (coerced.columns != previousCols && baselineWidgetPlacements.isNotEmpty()) {
+            val rescaled = WidgetGrid.rescalePlacements(baselineWidgetPlacements, baselineGridColumns, coerced.columns)
+            val rescaledKeys = rescaled.mapTo(HashSet()) { it.key }
+            val otherSpans = prefs.widgetSpans.filterNot { WidgetLayoutHelper.parseSpan(it, coerced.columns)?.first in rescaledKeys }
+            val otherPositions = prefs.widgetPositions.filterNot { WidgetGrid.parseCell(it)?.first in rescaledKeys }
+            val encodedSpans = otherSpans.toSet() + rescaled.map { WidgetLayoutHelper.encodeSpan(it.key, it.span) }
+            val encodedPositions = otherPositions.toSet() + rescaled.map { WidgetGrid.encodeCell(it.key, it.cell) }
+            prefs.saveWidgetLayout(encodedSpans, encodedPositions)
+        }
+    }
 
     val searchIndex = rememberSettingsSearchIndex(privateSpaceAvailable)
     val motion = rememberVoidMotionScheme(animationSpeed)
@@ -659,6 +700,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                         onEnableNotesChange = onEnableNotesChange,
                         notesTitleAlignment = notesTitleAlignment,
                         onNotesTitleAlignmentChange = onNotesTitleAlignmentChange,
+                        widgetGridConfig =
+                            WidgetLayoutHelper.GridConfig(
+                                columns = widgetGridColumns,
+                                rowHeightDp = widgetGridRowHeightDp,
+                                spacingDp = widgetGridSpacingDp,
+                            ),
+                        onWidgetGridConfigChange = onWidgetGridConfigChange,
                         snackbarHostState = snackbarHostState,
                         holdHome = holdHome,
                         holdDrawer = holdDrawer,
@@ -802,6 +850,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                             onEnableNotesChange = onEnableNotesChange,
                             notesTitleAlignment = notesTitleAlignment,
                             onNotesTitleAlignmentChange = onNotesTitleAlignmentChange,
+                            widgetGridConfig =
+                                WidgetLayoutHelper.GridConfig(
+                                    columns = widgetGridColumns,
+                                    rowHeightDp = widgetGridRowHeightDp,
+                                    spacingDp = widgetGridSpacingDp,
+                                ),
+                            onWidgetGridConfigChange = onWidgetGridConfigChange,
                             snackbarHostState = snackbarHostState,
                             holdHome = holdHome,
                             holdDrawer = holdDrawer,
@@ -882,7 +937,7 @@ internal fun SettingsHubContent(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.sectionSpacing),
+                .padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing),
     ) {
         SettingsHeader(
             onShowCredits = onShowCredits,
@@ -893,6 +948,7 @@ internal fun SettingsHubContent(
             onQueryChange = onSearchQueryChange,
             hint = stringResource(R.string.settings_search_hint),
             leadingIconDescription = stringResource(R.string.search),
+            clearDescription = stringResource(R.string.font_search_clear),
         )
 
         SettingsSection(
@@ -972,7 +1028,7 @@ internal fun SettingsHubContent(
                 ),
         )
 
-        Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing * 2))
+        Spacer(modifier = Modifier.height(VoidDimens.sectionBottomSpacer))
     }
 }
 
@@ -1072,6 +1128,8 @@ private fun SettingsCategoryContent(
     onEnableNotesChange: (Boolean) -> Unit,
     notesTitleAlignment: Int,
     onNotesTitleAlignmentChange: (Int) -> Unit,
+    widgetGridConfig: WidgetLayoutHelper.GridConfig,
+    onWidgetGridConfigChange: (WidgetLayoutHelper.GridConfig) -> Unit,
     snackbarHostState: SnackbarHostState,
     holdHome: (Boolean) -> Unit,
     holdDrawer: (Boolean) -> Unit,
@@ -1099,7 +1157,7 @@ private fun SettingsCategoryContent(
                         .fillMaxSize()
                         .padding(paddingValues)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.sectionSpacing),
+                        .padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing),
             ) {
                 CategoryDetailHeader(
                     title = stringResource(R.string.settings_group_appearance),
@@ -1138,7 +1196,7 @@ private fun SettingsCategoryContent(
                             )
                         },
                 )
-                Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing * 2))
+                Spacer(modifier = Modifier.height(VoidDimens.sectionBottomSpacer))
             }
         }
         SettingsCategory.HOME_SCREEN -> {
@@ -1147,7 +1205,7 @@ private fun SettingsCategoryContent(
                     Modifier
                         .fillMaxSize()
                         .padding(paddingValues),
-                contentPadding = PaddingValues(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.sectionSpacing),
+                contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing),
             ) {
                 item(key = "home_header", contentType = "category_header") {
                     CategoryDetailHeader(
@@ -1242,7 +1300,7 @@ private fun SettingsCategoryContent(
                     )
                 }
                 item(key = "home_bottom_spacer", contentType = "spacer") {
-                    Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing * 2))
+                    Spacer(modifier = Modifier.height(VoidDimens.sectionBottomSpacer))
                 }
             }
         }
@@ -1253,7 +1311,7 @@ private fun SettingsCategoryContent(
                         .fillMaxSize()
                         .padding(paddingValues)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.sectionSpacing),
+                        .padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing),
             ) {
                 CategoryDetailHeader(
                     title = stringResource(R.string.settings_group_app_drawer),
@@ -1282,7 +1340,7 @@ private fun SettingsCategoryContent(
                     privateSpaceAvailable = privateSpaceAvailable,
                     snackbarHostState = snackbarHostState,
                 )
-                Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing * 2))
+                Spacer(modifier = Modifier.height(VoidDimens.sectionBottomSpacer))
             }
         }
         SettingsCategory.GESTURES -> {
@@ -1292,7 +1350,7 @@ private fun SettingsCategoryContent(
                         .fillMaxSize()
                         .padding(paddingValues)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.sectionSpacing),
+                        .padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing),
             ) {
                 CategoryDetailHeader(
                     title = stringResource(R.string.settings_group_gestures_navigation),
@@ -1312,7 +1370,7 @@ private fun SettingsCategoryContent(
                     onContentSwipeToBackChange = onContentSwipeToBackChange,
                     snackbarHostState = snackbarHostState,
                 )
-                Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing * 2))
+                Spacer(modifier = Modifier.height(VoidDimens.sectionBottomSpacer))
             }
         }
         SettingsCategory.PANELS -> {
@@ -1322,7 +1380,7 @@ private fun SettingsCategoryContent(
                         .fillMaxSize()
                         .padding(paddingValues)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.sectionSpacing),
+                        .padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing),
             ) {
                 CategoryDetailHeader(
                     title = stringResource(R.string.settings_group_panels),
@@ -1335,9 +1393,11 @@ private fun SettingsCategoryContent(
                     onEnableNotesChange = onEnableNotesChange,
                     notesTitleAlignment = notesTitleAlignment,
                     onNotesTitleAlignmentChange = onNotesTitleAlignmentChange,
+                    widgetGridConfig = widgetGridConfig,
+                    onWidgetGridConfigChange = onWidgetGridConfigChange,
                     snackbarHostState = snackbarHostState,
                 )
-                Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing * 2))
+                Spacer(modifier = Modifier.height(VoidDimens.sectionBottomSpacer))
             }
         }
         SettingsCategory.PERMISSIONS -> {
@@ -1347,14 +1407,14 @@ private fun SettingsCategoryContent(
                         .fillMaxSize()
                         .padding(paddingValues)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.sectionSpacing),
+                        .padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing),
             ) {
                 CategoryDetailHeader(
                     title = stringResource(R.string.permissions),
                     onBack = onBackToHub,
                 )
                 PermissionsSection()
-                Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing * 2))
+                Spacer(modifier = Modifier.height(VoidDimens.sectionBottomSpacer))
             }
         }
         SettingsCategory.ABOUT -> {
@@ -1364,14 +1424,14 @@ private fun SettingsCategoryContent(
                         .fillMaxSize()
                         .padding(paddingValues)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.sectionSpacing),
+                        .padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing),
             ) {
                 CategoryDetailHeader(
                     title = stringResource(R.string.settings_group_about),
                     onBack = onBackToHub,
                 )
                 AboutSection(onShowCredits = onShowCredits)
-                Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing * 2))
+                Spacer(modifier = Modifier.height(VoidDimens.sectionBottomSpacer))
             }
         }
     }
@@ -1471,6 +1531,8 @@ private fun SettingsSearchResultsContent(
     onEnableNotesChange: (Boolean) -> Unit,
     notesTitleAlignment: Int,
     onNotesTitleAlignmentChange: (Int) -> Unit,
+    widgetGridConfig: WidgetLayoutHelper.GridConfig,
+    onWidgetGridConfigChange: (WidgetLayoutHelper.GridConfig) -> Unit,
     snackbarHostState: SnackbarHostState,
     holdHome: (Boolean) -> Unit,
     holdDrawer: (Boolean) -> Unit,
@@ -1484,7 +1546,7 @@ private fun SettingsSearchResultsContent(
             Modifier
                 .fillMaxSize()
                 .padding(paddingValues),
-        contentPadding = PaddingValues(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.sectionSpacing),
+        contentPadding = PaddingValues(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing),
     ) {
         item(key = "search_header", contentType = "settings_header") {
             SettingsHeader(
@@ -1498,6 +1560,7 @@ private fun SettingsSearchResultsContent(
                 onQueryChange = onSearchQueryChange,
                 hint = stringResource(R.string.settings_search_hint),
                 leadingIconDescription = stringResource(R.string.search),
+                clearDescription = stringResource(R.string.font_search_clear),
             )
         }
 
@@ -1731,6 +1794,8 @@ private fun SettingsSearchResultsContent(
                     onEnableNotesChange = onEnableNotesChange,
                     notesTitleAlignment = notesTitleAlignment,
                     onNotesTitleAlignmentChange = onNotesTitleAlignmentChange,
+                    widgetGridConfig = widgetGridConfig,
+                    onWidgetGridConfigChange = onWidgetGridConfigChange,
                     snackbarHostState = snackbarHostState,
                 )
             }
@@ -1760,13 +1825,13 @@ private fun SettingsSearchResultsContent(
                     text = stringResource(R.string.settings_no_matches),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(VoidDimens.sectionSpacing),
+                    modifier = Modifier.padding(vertical = VoidDimens.sectionSpacing),
                 )
             }
         }
 
         item(key = "search_bottom_spacer", contentType = "spacer") {
-            Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing * 2))
+            Spacer(modifier = Modifier.height(VoidDimens.sectionBottomSpacer))
         }
     }
 }
@@ -1782,14 +1847,10 @@ private fun CategoryDetailHeader(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(
-                    start = 0.dp,
-                    end = VoidDimens.sectionSpacing - VoidDimens.iconButtonGlyphInset,
-                    bottom = VoidDimens.sectionSpacing,
-                ),
+                .padding(bottom = VoidDimens.sectionSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilledTonalIconButton(onClick = onBack) {
+        FilledTonalIconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
             Icon(
                 Icons.AutoMirrored.Outlined.ArrowBack,
                 contentDescription = stringResource(R.string.navigate_back),
@@ -1993,6 +2054,10 @@ private fun rememberSettingsSearchIndex(privateSpaceAvailable: Boolean): Setting
                     resources.getString(R.string.swipe_action_widgets),
                     resources.getString(R.string.swipe_action_notes),
                     resources.getString(R.string.settings_notes_title_alignment),
+                    resources.getString(R.string.widget_grid_title),
+                    resources.getString(R.string.widget_grid_columns),
+                    resources.getString(R.string.widget_grid_row_height),
+                    resources.getString(R.string.widget_grid_spacing),
                 ),
             permissionsTerms =
                 listOf(
@@ -2102,7 +2167,7 @@ internal fun DeveloperInfoDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.close)) }
         },
     )
 }
@@ -2117,11 +2182,7 @@ private fun SettingsHeader(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(
-                    start = VoidDimens.compactSpacing,
-                    end = VoidDimens.sectionSpacing - VoidDimens.iconButtonGlyphInset,
-                    bottom = VoidDimens.sectionSpacing,
-                ),
+                .padding(bottom = VoidDimens.sectionSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -2142,10 +2203,10 @@ private fun SettingsHeader(
                 letterSpacing = HomeStyle.SUBTITLE_LETTER_SPACING_SP.sp,
             )
         }
-        IconButton(onClick = onShowCredits) {
+        IconButton(onClick = onShowCredits, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.developer_credits))
         }
-        IconButton(onClick = onOpenSystemSettings) {
+        IconButton(onClick = onOpenSystemSettings, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_system_settings))
         }
     }
@@ -2882,9 +2943,12 @@ private fun FeaturesSection(
     onEnableNotesChange: (Boolean) -> Unit,
     notesTitleAlignment: Int,
     onNotesTitleAlignmentChange: (Int) -> Unit,
+    widgetGridConfig: WidgetLayoutHelper.GridConfig,
+    onWidgetGridConfigChange: (WidgetLayoutHelper.GridConfig) -> Unit,
     snackbarHostState: SnackbarHostState,
 ) {
     val context = LocalContext.current
+    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val scope = rememberCoroutineScope()
     val grantSummaryAccess = stringResource(R.string.settings_summary_needs_access)
     val rows: SettingRows = mutableListOf()
@@ -2934,6 +2998,84 @@ private fun FeaturesSection(
         }
     }
     SettingsSection(stringResource(R.string.settings_section_panels), rows)
+
+    if (panels.widgets) {
+        val effectiveGrid = widgetGridConfig.coerceForWidth(screenWidthDp, VoidDimens.screenPadding.value)
+        val maxColumns = WidgetLayoutHelper.maxColumnsForWidth(screenWidthDp, VoidDimens.screenPadding.value, effectiveGrid.spacingDp)
+        val cellWidthDp = effectiveGrid.resolvedCellWidthDp(screenWidthDp, VoidDimens.screenPadding.value)
+        val effectiveRowHeightDp = effectiveGrid.resolvedRowHeightDp(cellWidthDp)
+        val columnOptions = (WidgetLayoutHelper.MIN_GRID_COLUMNS..maxColumns).map { it to "$it" }
+        val gridRows: SettingRows = mutableListOf()
+        gridRows += {
+            SettingChoiceItem(
+                title = stringResource(R.string.widget_grid_columns),
+                subtitle = stringResource(R.string.widget_grid_columns_subtitle, maxColumns),
+                icon = { Icon(Icons.Outlined.GridView, contentDescription = null) },
+                selected = effectiveGrid.columns,
+                options = columnOptions,
+                maxConnectedOptions = WIDGET_GRID_CONNECTED_MAX_OPTIONS,
+                onSelected = { cols -> onWidgetGridConfigChange(effectiveGrid.copy(columns = cols)) },
+            )
+        }
+        gridRows += {
+            SettingToggleItem(
+                title = stringResource(R.string.widget_grid_square),
+                subtitle = stringResource(R.string.widget_grid_row_height_auto, cellWidthDp),
+                icon = { Icon(Icons.Outlined.CheckBoxOutlineBlank, contentDescription = null) },
+                checked = effectiveGrid.rowHeightDp <= 0,
+                onCheckedChange = { square ->
+                    val nextHeight =
+                        if (square) {
+                            0
+                        } else {
+                            cellWidthDp.coerceIn(
+                                WidgetLayoutHelper.MIN_ROW_HEIGHT_DP,
+                                WidgetLayoutHelper.MAX_ROW_HEIGHT_DP,
+                            )
+                        }
+                    onWidgetGridConfigChange(effectiveGrid.copy(rowHeightDp = nextHeight))
+                },
+            )
+        }
+        gridRows += {
+            val resources = LocalResources.current
+            val rowAutoLabel = stringResource(R.string.widget_grid_row_height_auto, cellWidthDp)
+            SettingSliderItem(
+                title = stringResource(R.string.widget_grid_row_height),
+                subtitle = stringResource(R.string.widget_grid_row_height_subtitle),
+                icon = { Icon(Icons.Outlined.SwapVert, contentDescription = null) },
+                value = effectiveRowHeightDp.toFloat(),
+                range = WidgetLayoutHelper.MIN_ROW_HEIGHT_DP.toFloat()..WidgetLayoutHelper.MAX_ROW_HEIGHT_DP.toFloat(),
+                valueText = { raw ->
+                    if (effectiveGrid.rowHeightDp <= 0) {
+                        rowAutoLabel
+                    } else {
+                        resources.getString(R.string.widget_grid_row_height_dp, raw.roundToInt())
+                    }
+                },
+                onChanged = { raw ->
+                    onWidgetGridConfigChange(effectiveGrid.copy(rowHeightDp = raw.roundToInt()))
+                },
+            )
+        }
+        gridRows += {
+            val resources = LocalResources.current
+            SettingSliderItem(
+                title = stringResource(R.string.widget_grid_spacing),
+                subtitle = stringResource(R.string.widget_grid_spacing_subtitle),
+                icon = { Icon(Icons.Outlined.FormatLineSpacing, contentDescription = null) },
+                value = effectiveGrid.spacingDp.toFloat(),
+                range = WidgetLayoutHelper.MIN_GRID_SPACING_DP.toFloat()..WidgetLayoutHelper.MAX_GRID_SPACING_DP.toFloat(),
+                valueText = { raw ->
+                    resources.getString(R.string.widget_grid_spacing_dp, raw.roundToInt())
+                },
+                onChanged = { raw ->
+                    onWidgetGridConfigChange(effectiveGrid.copy(spacingDp = raw.roundToInt()))
+                },
+            )
+        }
+        SettingsSection(stringResource(R.string.widget_grid_title), gridRows)
+    }
 }
 
 @Composable
@@ -3209,7 +3351,7 @@ internal fun SwipeActionSelectorDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.close)) }
         },
     )
 }
@@ -3269,15 +3411,17 @@ private fun SettingsAppPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = sheetShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { BottomSheetDefaults.DragHandle() },
     ) {
         Column(
             modifier =
                 Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(APP_PICKER_HEIGHT_FRACTION)
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.rowSpacing),
+                    .padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.rowSpacing),
         ) {
             Text(
                 text = stringResource(R.string.select_app),
@@ -3296,15 +3440,16 @@ private fun SettingsAppPickerSheet(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(vertical = VoidDimens.sectionSpacing * 2),
+                            .weight(1f),
                     contentAlignment = Alignment.Center,
                 ) {
                     LoadingIndicator()
                 }
             } else {
                 LazyColumn(
+                    modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(VoidDimens.segmentGap),
-                    contentPadding = PaddingValues(bottom = VoidDimens.sectionSpacing),
+                    contentPadding = PaddingValues(bottom = VoidDimens.sectionBottomSpacer),
                 ) {
                     itemsIndexed(
                         items = filtered,
@@ -3325,6 +3470,21 @@ private fun SettingsAppPickerSheet(
                 }
             }
         }
+    }
+}
+
+private fun snapshotWidgetPlacements(
+    prefs: Prefs,
+    columns: Int,
+): List<WidgetGrid.Placement> {
+    val pinned = prefs.pinnedWidgets
+    if (pinned.isEmpty()) return emptyList()
+    val spans = prefs.widgetSpans.mapNotNull { WidgetLayoutHelper.parseSpan(it, columns) }.toMap()
+    val positions = prefs.widgetPositions.mapNotNull { WidgetGrid.parseCell(it) }.toMap()
+    return pinned.mapNotNull { key ->
+        val span = spans[key] ?: return@mapNotNull null
+        val cell = positions[key] ?: return@mapNotNull null
+        WidgetGrid.Placement(key = key, cell = cell, span = span)
     }
 }
 

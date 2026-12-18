@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Added
+- Granular Widget Grid customization (`4..8` columns capped dynamically via `WidgetLayoutHelper.maxColumnsForWidth`, independent `Square` / `40..120 dp` row height, `0..16 dp` cell spacing, and `MAX_ROWS = 12`) with `Prefs.widgetGridConfig` persistence and live `WidgetGridCustomizeSheet` launched from `WidgetsHeader` and `WidgetEditBar`
+- Mirrored **Widget grid** controls in **Settings → Panels & features** (`Columns` connected button group, `Square` toggle, `Row height` and `Cell spacing` sliders) synced via `ON_RESUME` and indexed in Settings search
+- Non-destructive proportional widget rescaling (`WidgetGrid.rescalePlacements`) anchored to a session baseline snapshot so toggling columns (`4 → 8 → 4`) restores exact original placements without rounding drift
+- Unit and instrumentation test additions in `WidgetLayoutHelperTest`, `WidgetGridTest`, `SettingsCategoryTest`, and `PrivateSpaceControlsInstrumentedTest` (verifying `48 dp` concentric capsule height and `>= 48 dp` accessible hit/semantics targets)
+
+### Changed
+- Rebuilt `PrivateSpaceControls` into a true concentric `48 dp` `CircleShape` capsule with `40 dp` `CircleShape` inner highlights, `14 dp` tactile pressed squish (`fastSpatialSpec()`), `fastEffectsSpec()` color transitions, scoped `LocalMinimumInteractiveComponentSize`, and `48 dp` hit/semantics boxes, fixing rounded-square pinching against the outer pill and search-bar gear spacing
+- Isolated Widget grid customization performance: split live draft slider scrubs (`metricsProvider()` + `Modifier.layout` + `Modifier.drawWithCache` `2 dp` micro-dot matrix) from `onValueChangeFinished` `Prefs` commits and `AppWidgetHostView.applySize()` Binder IPC, and moved `WidgetHostHolder.prewarm` to `Looper.myQueue().addIdleHandler` after the first Home frame commits
+- Aligned monochrome OLED surface tiers (`#000000` / `#0D0D0D` / `#161616` / `#242424`), applied cohesive `surfaceContainerLow`/`surfaceContainer` M3 Expressive segmented card containers across `SettingsComponents`, unified `20 dp` screen gutters and clear-search buttons in `SettingsScreen`, shared `VoidSearchBarDefaults` between search bars and Notes quick capture (with trailing quick-add action), replaced static dividers with negative space + sticky `canScrollBackward`/`canScrollForward` boundaries across Drawer, Notes, Notifications, Summary, and Home app picker, and applied `withTabularFigures()` (`tnum`) to live readouts (`SettingSliderItem`, `SettingCounterItem`, `SizeStepper`, `TotalCountPill`)
+
 ## 0.0.0.12 - 2026-12-13
 
 ### Added

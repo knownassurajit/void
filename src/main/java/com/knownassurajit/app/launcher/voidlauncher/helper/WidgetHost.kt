@@ -233,20 +233,37 @@ object WidgetHostHolder {
         val started = SystemClock.elapsedRealtime()
         val pinned = withContext(Dispatchers.IO) { PinnedWidgetQuery.query(activity, prefs) }
         lastPinned = pinned.map { it.widget }
-        val cellDp = WidgetLayoutHelper.cellDpFor(activity.resources.configuration.screenWidthDp, VoidDimens.screenPadding.value)
-        val spans = prefs.widgetSpans.mapNotNull(WidgetLayoutHelper::parseSpan).toMap()
+        val gridConfig =
+            prefs.widgetGridConfig.coerceForWidth(
+                screenWidthDp = activity.resources.configuration.screenWidthDp,
+                sidePaddingDp = VoidDimens.screenPadding.value,
+            )
+        val cellWidthDp =
+            gridConfig.resolvedCellWidthDp(
+                screenWidthDp = activity.resources.configuration.screenWidthDp,
+                sidePaddingDp = VoidDimens.screenPadding.value,
+            )
+        val cellHeightDp = gridConfig.resolvedRowHeightDp(cellWidthDp)
+        val spans = prefs.widgetSpans.mapNotNull { WidgetLayoutHelper.parseSpan(it, gridConfig.columns) }.toMap()
         var built = 0
         for (entry in pinned) {
             awaitMainThreadIdle()
             if (activity.isDestroyed || isReady(entry.appWidgetId, activity)) continue
-            val span = spans[entry.widget.key] ?: WidgetLayoutHelper.defaultSpanFor(entry.widget.provider, cellDp)
+            val span =
+                spans[entry.widget.key]
+                    ?: WidgetLayoutHelper.defaultSpanFor(
+                        info = entry.widget.provider,
+                        cellDp = cellWidthDp,
+                        cellHeightDp = cellHeightDp,
+                        gridColumns = gridConfig.columns,
+                    )
             try {
                 val view = obtainView(activity, entry.appWidgetId, entry.widget.provider)
                 applySize(
                     view,
                     entry.appWidgetId,
-                    WidgetGrid.extentDp(span.columns, cellDp),
-                    WidgetGrid.extentDp(span.rows, cellDp),
+                    WidgetGrid.extentDp(span.columns, cellWidthDp, gridConfig.spacingDp),
+                    WidgetGrid.extentDp(span.rows, cellHeightDp, gridConfig.spacingDp),
                 )
                 built++
             } catch (e: Exception) {

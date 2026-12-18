@@ -30,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
@@ -66,6 +67,7 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeTextColor
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.resolve
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.withTabularFigures
 
 /** Where an item sits in its [SettingsSection], which picks its segmented shape. */
 @Immutable
@@ -93,7 +95,6 @@ fun SettingsGroupHeader(title: String) {
         modifier =
             Modifier
                 .padding(
-                    start = VoidDimens.compactSpacing,
                     top = VoidDimens.sectionSpacing + VoidDimens.rowSpacing,
                     bottom = VoidDimens.compactSpacing,
                 ).semantics { heading() },
@@ -153,6 +154,14 @@ fun SettingsSection(
 @Composable
 private fun segmentShapes() = LocalSegmentPosition.current.let { ListItemDefaults.segmentedShapes(it.index, it.count) }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun segmentColors() =
+    ListItemDefaults.segmentedColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        selectedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+    )
+
 private val TextRowAlignment = Alignment.CenterVertically
 private val ControlRowAlignment = Alignment.Top
 
@@ -185,6 +194,7 @@ fun SettingActionItem(
     SegmentedListItem(
         onClick = onClick,
         shapes = segmentShapes(),
+        colors = segmentColors(),
         verticalAlignment = TextRowAlignment,
         leadingContent = icon,
         supportingContent =
@@ -215,6 +225,7 @@ fun SettingToggleItem(
         checked = checked,
         onCheckedChange = onCheckedChange,
         shapes = segmentShapes(),
+        colors = segmentColors(),
         enabled = enabled,
         verticalAlignment = TextRowAlignment,
         leadingContent = icon,
@@ -271,10 +282,15 @@ fun SettingSliderItem(
 
     SegmentedListItem(
         shapes = segmentShapes(),
+        colors = segmentColors(),
         verticalAlignment = ControlRowAlignment,
         leadingContent = icon,
         trailingContent = {
-            Text(shownValue, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(
+                text = shownValue,
+                style = MaterialTheme.typography.labelLarge.withTabularFigures(),
+                color = MaterialTheme.colorScheme.primary,
+            )
         },
         supportingContent = {
             Column {
@@ -305,16 +321,18 @@ fun <T> SettingChoiceItem(
     selected: T,
     options: List<Pair<T, String>>,
     subtitle: String = "",
+    maxConnectedOptions: Int = MAX_CONNECTED_OPTIONS,
     onSelected: (T) -> Unit,
 ) {
     SegmentedListItem(
         shapes = segmentShapes(),
+        colors = segmentColors(),
         verticalAlignment = ControlRowAlignment,
         leadingContent = icon,
         supportingContent = {
             Column {
                 Subtitle(subtitle)
-                if (options.size <= MAX_CONNECTED_OPTIONS) {
+                if (options.size <= maxConnectedOptions) {
                     Row(
                         modifier =
                             Modifier
@@ -376,6 +394,7 @@ fun SettingCounterItem(
 ) {
     SegmentedListItem(
         shapes = segmentShapes(),
+        colors = segmentColors(),
         verticalAlignment = TextRowAlignment,
         leadingContent = icon,
         supportingContent =
@@ -385,16 +404,27 @@ fun SettingCounterItem(
                 { Subtitle(subtitle) }
             },
         trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalIconButton(onClick = { onChange(value - 1) }, enabled = value > range.first) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            ) {
+                FilledTonalIconButton(
+                    onClick = { onChange(value - 1) },
+                    enabled = value > range.first,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
                     Icon(Icons.Outlined.Remove, contentDescription = stringResource(R.string.decrease))
                 }
                 Text(
                     text = "$value",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.withTabularFigures(),
                     modifier = Modifier.padding(horizontal = VoidDimens.rowSpacing),
                 )
-                FilledTonalIconButton(onClick = { onChange(value + 1) }, enabled = value < range.last) {
+                FilledTonalIconButton(
+                    onClick = { onChange(value + 1) },
+                    enabled = value < range.last,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
                     Icon(Icons.Outlined.Add, contentDescription = stringResource(R.string.increase))
                 }
             }
@@ -427,7 +457,7 @@ fun SettingColorItem(
             Box(
                 modifier =
                     Modifier
-                        .size(VoidDimens.fontStateIconSize + VoidDimens.rowSpacing)
+                        .size(VoidDimens.colorBadgeSize)
                         .background(resolved, CircleShape)
                         .border(VoidDimens.hairlineBorderWidth, MaterialTheme.colorScheme.outline, CircleShape),
             )
