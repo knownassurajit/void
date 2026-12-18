@@ -349,7 +349,7 @@ jobs:
   stable-release:
     name: Signed Release & Publish
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master')
     runs-on: ubuntu-latest
     container:
       image: eclipse-temurin:17-jdk-jammy
