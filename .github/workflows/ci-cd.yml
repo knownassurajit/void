@@ -188,7 +188,7 @@ jobs:
 
       - name: Create Pre-release and Upload APK
         if: success()
-        uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3
         with:
           files: |
             ${{ steps.rename.outputs.apk }}
@@ -518,7 +518,7 @@ jobs:
 
       - name: Create Stable Release and Upload Builds
         if: success()
-        uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3
         with:
           files: |
             ${{ steps.rename.outputs.apk }}
