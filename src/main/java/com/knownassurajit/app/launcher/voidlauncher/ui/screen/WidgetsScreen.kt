@@ -1,6 +1,7 @@
 package com.knownassurajit.app.launcher.voidlauncher.ui.screen
 
 import android.app.Application
+import com.knownassurajit.app.launcher.voidlauncher.helper.SearchRanker
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSearchField
 import androidx.core.view.drawToBitmap
 import androidx.compose.ui.text.style.TextAlign
@@ -137,6 +138,8 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.FeatureAvailability
 import com.knownassurajit.app.launcher.voidlauncher.helper.ListenerCount
 import com.knownassurajit.app.launcher.voidlauncher.helper.ListeningLease
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetBindHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetCacheLogic
+import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetCacheManager
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetGrid
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSectionDivider
@@ -150,12 +153,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val WIDGET_HOST_ID = 1024
-private const val PREVIEW_CACHE_SIZE = 64
 private const val TAG = "WidgetsViewModel"
 
 /** Shared by every [WidgetsViewModel]: the host id is registered once per process. */
@@ -179,15 +180,84 @@ private sealed interface WidgetGrant {
     data class Configure(val binding: PendingWidgetBinding) : WidgetGrant
 }
 
-// ── ViewModel (Integrated Only Stub/Mock if needed, but here we keep it) ──
+// ── Cache Binding Logic (JVM-testable) ──
+
+internal object WidgetsCacheIntegrationLogic {
+    data class InitialSeed<T>(
+        val allWidgets: List<T>,
+        val pinnedWidgets: List<T>,
+        val widgetIds: Map<String, Int>,
+        val validPinnedKeys: Set<String>,
+        val isLoading: Boolean,
+        val isAllWidgetsLoading: Boolean,
+    )
+
+    fun <T> computeInitialSeed(
+        cachedAll: List<T>,
+        hasLoaded: Boolean,
+        pinnedKeys: Set<String>,
+        allocatedIdEntries: Set<String>,
+        widgetOrder: List<String>,
+        keySelector: (T) -> String,
+        resolveFastPinned: () -> List<T>,
+    ): InitialSeed<T> {
+        val idMap = WidgetCacheLogic.parseWidgetIdMap(allocatedIdEntries)
+        val validPinnedKeys = WidgetCacheLogic.pruneOrphanPinned(pinnedKeys, idMap)
+        val cacheReady = hasLoaded || cachedAll.isNotEmpty()
+        return if (cacheReady) {
+            val pinned = resolvePinned(
+                all = cachedAll,
+                validPinnedKeys = validPinnedKeys,
+                widgetOrder = widgetOrder,
+                keySelector = keySelector,
+            )
+            InitialSeed(
+                allWidgets = cachedAll,
+                pinnedWidgets = pinned,
+                widgetIds = idMap,
+                validPinnedKeys = validPinnedKeys,
+                isLoading = false,
+                isAllWidgetsLoading = !hasLoaded,
+            )
+        } else {
+            val fastPinned = if (validPinnedKeys.isEmpty()) emptyList() else resolveFastPinned()
+            val orderedFastPinned = WidgetCacheLogic.orderPinned(fastPinned, widgetOrder, keySelector)
+            val ready = orderedFastPinned.isNotEmpty() || validPinnedKeys.isEmpty()
+            InitialSeed(
+                allWidgets = emptyList(),
+                pinnedWidgets = orderedFastPinned,
+                widgetIds = idMap,
+                validPinnedKeys = validPinnedKeys,
+                isLoading = !ready,
+                isAllWidgetsLoading = true,
+            )
+        }
+    }
+
+    fun shouldApplyCacheUpdate(hasLoaded: Boolean, allIsEmpty: Boolean): Boolean =
+        hasLoaded || !allIsEmpty
+
+    fun <T> resolvePinned(
+        all: List<T>,
+        validPinnedKeys: Set<String>,
+        widgetOrder: List<String>,
+        keySelector: (T) -> String,
+    ): List<T> {
+        if (validPinnedKeys.isEmpty() || all.isEmpty()) return emptyList()
+        val filtered = all.filter { keySelector(it) in validPinnedKeys }
+        return WidgetCacheLogic.orderPinned(filtered, widgetOrder, keySelector)
+    }
+}
+
+// ── ViewModel ──
 
 class WidgetsViewModel(application: Application) : AndroidViewModel(application) {
     private val ctx = application.applicationContext
     private val prefs = Prefs.get(ctx)
 
-    val appWidgetHost = AppWidgetHost(ctx, WIDGET_HOST_ID)
+    val appWidgetHost: AppWidgetHost = WidgetCacheManager.getHost(ctx)
 
-    // Every Widgets screen builds its own host, but Android keeps one registration per host id.
+    // Every Widgets screen shares the process host, and Android keeps one registration per host id.
     // Screens overlap (the closing one stays until its exit animation ends), so a screen must not
     // stop what a newer one started.
     private val hostListening = ListeningLease(
@@ -217,10 +287,40 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
     private val _widgetPositions = MutableStateFlow<Map<String, WidgetGrid.Cell>>(emptyMap())
     val widgetPositions: StateFlow<Map<String, WidgetGrid.Cell>> = _widgetPositions.asStateFlow()
 
+    private val _isLoading = MutableStateFlow(true)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _isAllWidgetsLoading = MutableStateFlow(!WidgetCacheManager.hasLoadedFlow.value)
+    val isAllWidgetsLoading: StateFlow<Boolean> = _isAllWidgetsLoading.asStateFlow()
+
     // Where a widget dropped from the picker goes once the bind/configure round trip finishes.
     private val pendingCells = mutableMapOf<String, WidgetGrid.Cell>()
 
-    init { loadWidgets() }
+    init {
+        val initial = WidgetsCacheIntegrationLogic.computeInitialSeed(
+            cachedAll = WidgetCacheManager.allWidgetsFlow.value,
+            hasLoaded = WidgetCacheManager.hasLoadedFlow.value,
+            pinnedKeys = prefs.pinnedWidgets,
+            allocatedIdEntries = prefs.widgetAllocatedIds,
+            widgetOrder = prefs.widgetOrder,
+            keySelector = { it.key },
+            resolveFastPinned = { WidgetCacheManager.resolvePinnedFast(ctx, prefs) },
+        )
+        if (initial.validPinnedKeys != prefs.pinnedWidgets) {
+            prefs.pinnedWidgets = initial.validPinnedKeys
+        }
+        _allWidgets.value = initial.allWidgets
+        _pinnedWidgets.value = initial.pinnedWidgets
+        _widgetIds.value = initial.widgetIds
+        refreshSpans(initial.pinnedWidgets)
+        _isLoading.value = initial.isLoading
+        _isAllWidgetsLoading.value = initial.isAllWidgetsLoading
+
+        observeWidgetCache()
+        viewModelScope.launch(Dispatchers.IO) {
+            WidgetCacheManager.refresh(ctx)
+        }
+    }
 
     fun startListening() = hostListening.acquire()
 
@@ -231,74 +331,49 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
         hostListening.release()
     }
 
-    // Reading every provider and decoding its preview is heavy: keep it off the main thread.
-    private fun loadWidgets() = viewModelScope.launch {
-        val all = withContext(Dispatchers.IO) { queryWidgets() }
-        _allWidgets.value = all
-        refreshPinnedAndIds(all)
-        _isLoading.value = false
-    }
-
-    private val _isLoading = MutableStateFlow(true)
-    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-
-    private val previews = android.util.LruCache<String, Drawable>(PREVIEW_CACHE_SIZE)
-
-    /** The preview the picker shows for [widget]: decoded off the main thread once, then cached. */
-    suspend fun previewFor(widget: WidgetInfo): Drawable? {
-        previews.get(widget.key)?.let { return it }
-        val loaded = withContext(Dispatchers.IO) {
-            runCatching { widget.provider.loadPreviewImage(ctx, ctx.resources.displayMetrics.densityDpi) }.getOrNull()
-                ?: runCatching { ctx.packageManager.getApplicationIcon(widget.provider.provider.packageName) }.getOrNull()
-        }
-        loaded?.let { previews.put(widget.key, it) }
-        return loaded
-    }
-
-    fun cachedPreview(widget: WidgetInfo): Drawable? = previews.get(widget.key)
-
-    private fun queryWidgets(): List<WidgetInfo> {
-        return try {
-            val manager = AppWidgetManager.getInstance(ctx)
-            val pm = ctx.packageManager
-            val appNames = HashMap<String, String>()
-            val started = android.os.SystemClock.elapsedRealtime()
-            val all = manager.installedProviders.mapNotNull { info ->
-                try {
-                    val pkg = info.provider.packageName
-                    val appName = appNames.getOrPut(pkg) {
-                        runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+    private fun observeWidgetCache() {
+        viewModelScope.launch {
+            combine(
+                WidgetCacheManager.allWidgetsFlow,
+                WidgetCacheManager.hasLoadedFlow,
+            ) { all, hasLoaded -> all to hasLoaded }
+                .collect { (all, hasLoaded) ->
+                    _isAllWidgetsLoading.value = !hasLoaded
+                    if (WidgetsCacheIntegrationLogic.shouldApplyCacheUpdate(hasLoaded, all.isEmpty())) {
+                        _allWidgets.value = all
+                        refreshPinnedAndIds(all)
+                        _isLoading.value = false
                     }
-                    WidgetInfo(provider = info, label = info.loadLabel(pm), appName = appName)
-                } catch (_: Exception) { null }
-            }.sortedBy { it.appName }
-            Log.d(TAG, "widget_providers_loaded count=${all.size} ms=${android.os.SystemClock.elapsedRealtime() - started}")
-            all
-        } catch (e: Exception) {
-            Log.w(TAG, "widget_providers_failed reason=${e.javaClass.simpleName}")
-            emptyList()
+                }
         }
     }
+
+    /** The preview the picker shows for [widget]: decoded off the main thread once, then shared process-wide. */
+    suspend fun previewFor(widget: WidgetInfo): Drawable? =
+        WidgetCacheManager.loadPreview(ctx, widget)
+
+    fun cachedPreview(widget: WidgetInfo): Drawable? =
+        WidgetCacheManager.cachedPreview(widget.key)
 
     private fun refreshPinnedAndIds(all: List<WidgetInfo> = _allWidgets.value) {
-        var pinned = prefs.pinnedWidgets
-        val idMap = buildWidgetIdMap()
-
-        // Drop pinned entries that have no allocated ID (e.g., migrating from old version)
-        val orphans = pinned.filter { key -> !idMap.containsKey(key) }
-        if (orphans.isNotEmpty()) {
-            pinned = pinned.toMutableSet().also { it.removeAll(orphans.toSet()) }
-            prefs.pinnedWidgets = pinned
+        val rawPinned = prefs.pinnedWidgets
+        val idMap = WidgetCacheLogic.parseWidgetIdMap(prefs.widgetAllocatedIds)
+        val validPinned = WidgetCacheLogic.pruneOrphanPinned(rawPinned, idMap)
+        if (validPinned != rawPinned) {
+            prefs.pinnedWidgets = validPinned
         }
 
-        val orderedKeys = prefs.widgetOrder
-        _pinnedWidgets.value = all.filter { widget ->
-            val key = widget.provider.provider.flattenToString()
-            idMap.containsKey(key) && pinned.contains(key)
-        }.sortedBy { widget ->
-            val index = orderedKeys.indexOf(widget.key)
-            if (index < 0) Int.MAX_VALUE else index
+        val source = if (all.isNotEmpty() || WidgetCacheManager.hasLoadedFlow.value) {
+            all
+        } else {
+            _pinnedWidgets.value
         }
+        _pinnedWidgets.value = WidgetsCacheIntegrationLogic.resolvePinned(
+            all = source,
+            validPinnedKeys = validPinned,
+            widgetOrder = prefs.widgetOrder,
+            keySelector = { it.key },
+        )
         _widgetIds.value = idMap
         refreshSpans()
     }
@@ -309,18 +384,6 @@ class WidgetsViewModel(application: Application) : AndroidViewModel(application)
         _widgetSpans.value = stored.filterKeys { it in pinnedKeys }
         _widgetPositions.value = prefs.widgetPositions.mapNotNull(WidgetGrid::parseCell).toMap()
             .filterKeys { it in pinnedKeys }
-    }
-
-    private fun buildWidgetIdMap(): Map<String, Int> {
-        val map = mutableMapOf<String, Int>()
-        prefs.widgetAllocatedIds.forEach { entry ->
-            val idx = entry.lastIndexOf('|')
-            if (idx > 0) {
-                val id = entry.substring(idx + 1).toIntOrNull()
-                if (id != null) map[entry.substring(0, idx)] = id
-            }
-        }
-        return map
     }
 
     /** Starts adding [widget]; [cell] is where it was dropped on the grid, `null` for the first free cell. */
@@ -527,7 +590,8 @@ fun WidgetsScreen(
 ) {
     val context = LocalContext.current
     val widgetBindDenied = stringResource(R.string.widget_bind_denied)
-    if (!FeatureAvailability.isWidgetsAvailable(context)) {
+    val widgetsAvailable = remember(context) { FeatureAvailability.isWidgetsAvailable(context) }
+    if (!widgetsAvailable) {
         FeatureUnavailableScreen(
             stringResource(R.string.widgets),
             stringResource(R.string.widget_unavailable_body),
@@ -542,6 +606,7 @@ fun WidgetsScreen(
     val widgetSpans by viewModel.widgetSpans.collectAsState()
     val widgetPositions by viewModel.widgetPositions.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isAllWidgetsLoading by viewModel.isAllWidgetsLoading.collectAsState()
     var showPicker by remember { mutableStateOf(false) }
     var widgetToRemove by remember { mutableStateOf<WidgetInfo?>(null) }
     var selectedWidgetKey by remember { mutableStateOf<String?>(null) }
@@ -836,7 +901,7 @@ fun WidgetsScreen(
         WidgetPickerPanel(
             visible = showPicker,
             dragging = drag?.isNew == true,
-            isLoading = isLoading,
+            isLoading = isAllWidgetsLoading,
             allWidgets = allWidgets,
             pinnedKeys = pinnedWidgets.map { it.key }.toSet(),
             loadPreview = viewModel::previewFor,
@@ -1231,6 +1296,40 @@ private fun WidgetDragGhost(
     }
 }
 
+internal fun rankWidgetsByApp(
+    widgets: List<WidgetInfo>,
+    query: String,
+): Map<String, List<WidgetInfo>> {
+    if (query.isBlank()) {
+        return widgets
+            .groupBy { it.appName }
+            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+    }
+    return widgets
+        .mapNotNull { widget ->
+            val match = SearchRanker.rank(
+                query = query,
+                primary = widget.label,
+                related = listOf(widget.appName),
+            ) ?: return@mapNotNull null
+            widget to match
+        }
+        .groupBy { it.first.appName }
+        .entries
+        .map { (appName, entries) ->
+            val sorted = entries.sortedWith(
+                compareBy<Pair<WidgetInfo, SearchRanker.MatchRank>> { it.second }
+                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.first.label }
+            )
+            Triple(appName, sorted.first().second, sorted.map { it.first })
+        }
+        .sortedWith(
+            compareBy<Triple<String, SearchRanker.MatchRank, List<WidgetInfo>>> { it.second }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.first }
+        )
+        .associateTo(LinkedHashMap()) { (appName, _, list) -> appName to list }
+}
+
 /**
  * The widget picker, drawn in this window (not a dialog window) so a card held here can be dragged
  * onto the grid: while one is held ([dragging]) the panel turns invisible but stays composed, so the
@@ -1257,11 +1356,13 @@ private fun WidgetPickerPanel(
     BackHandler(enabled = visible && !dragging, onBack = onDismiss)
     var query by remember { mutableStateOf("") }
     val groupedWidgets = remember(allWidgets, query) {
-        val needle = query.trim()
-        allWidgets
-            .filter { needle.isEmpty() || it.label.contains(needle, ignoreCase = true) || it.appName.contains(needle, ignoreCase = true) }
-            .groupBy { it.appName }
-            .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+        if (query.isBlank()) {
+            allWidgets
+                .groupBy { it.appName }
+                .toSortedMap(String.CASE_INSENSITIVE_ORDER)
+        } else {
+            rankWidgetsByApp(allWidgets, query)
+        }
     }
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(visible = visible && !dragging, enter = fadeIn(), exit = fadeOut()) {

@@ -9,8 +9,11 @@ import android.provider.CalendarContract
 import android.view.Gravity
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,9 +36,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,7 +58,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -58,6 +65,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -70,6 +78,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -87,9 +96,14 @@ import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
 import com.knownassurajit.app.launcher.voidlauncher.data.HomeAppSlot
 import com.knownassurajit.app.launcher.voidlauncher.data.HomeAppsCap
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
+import com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeReorderHelper
-import com.knownassurajit.app.launcher.voidlauncher.helper.getAppsList
+import com.knownassurajit.app.launcher.voidlauncher.helper.ScreenLockHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.ScreenLockResult
+import com.knownassurajit.app.launcher.voidlauncher.helper.SearchRanker
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSectionDivider
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.HomeEdgeExclusionStrips
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.HomeSwipeGate
@@ -107,6 +121,7 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.rememberVoidMotionS
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeColor
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.resolve
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 
@@ -232,6 +247,7 @@ fun HomeScreen(
     onHomeAppsChanged: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val prefs = remember { Prefs.get(context) }
     val haptic = LocalHapticFeedback.current
     val clockAlign = remember(state.clockHorizontalAlignment) { gravityToAlignment(state.clockHorizontalAlignment) }
@@ -244,6 +260,21 @@ fun HomeScreen(
 
     // ── Swipe gesture state ──
     var showAppPicker by remember { mutableStateOf(false) }
+    var showExitFocusDialog by remember { mutableStateOf(false) }
+
+    val triggerScreenLock: () -> Unit = {
+        when (ScreenLockHelper.lockScreen(context)) {
+            ScreenLockResult.LOCKED -> Unit
+            ScreenLockResult.NEEDS_ACCESSIBILITY -> {
+                Toast.makeText(context, resources.getString(R.string.lock_needs_accessibility), Toast.LENGTH_LONG).show()
+                runCatching { context.startActivity(ScreenLockHelper.accessibilitySettingsIntent()) }
+            }
+            ScreenLockResult.NEEDS_DEVICE_ADMIN -> {
+                Toast.makeText(context, resources.getString(R.string.lock_needs_device_admin), Toast.LENGTH_LONG).show()
+                runCatching { context.startActivity(ScreenLockHelper.deviceAdminSettingsIntent(context)) }
+            }
+        }
+    }
 
     var isDraggingGlobal by remember { mutableStateOf(false) }
     val isDraggingGlobalLatest = rememberUpdatedState(isDraggingGlobal)
@@ -280,17 +311,27 @@ fun HomeScreen(
                 gate = swipeGate,
                 motion = motion,
                 isReordering = { isDraggingGlobalLatest.value },
-                targetFor = { edge -> homeSwipeSettings(latestState.value, prefs).targetFor(edge) },
+                targetFor = { edge ->
+                    val raw = homeSwipeSettings(latestState.value, prefs).targetFor(edge)
+                    FocusModeHelper.effectiveSwipeTarget(raw, latestState.value.focusModeEnabled)
+                },
                 onCommit = { target ->
-                    dispatchSwipeTarget(
-                        target = target,
-                        onOpenApps = onOpenApps,
-                        onOpenNotificationSummary = onOpenNotificationSummary,
-                        onOpenWidgets = onOpenWidgets,
-                        onOpenNotes = onOpenNotes,
-                        onOpenNotifications = onOpenNotifications,
-                        onLaunchApp = onLaunchSwipeApp
-                    )
+                    if (latestState.value.focusModeEnabled &&
+                        target is SwipeTarget.Panel &&
+                        (target.route == NavRouteKind.AppDrawer || target.route == NavRouteKind.Settings)
+                    ) {
+                        false
+                    } else {
+                        dispatchSwipeTarget(
+                            target = target,
+                            onOpenApps = onOpenApps,
+                            onOpenNotificationSummary = onOpenNotificationSummary,
+                            onOpenWidgets = onOpenWidgets,
+                            onOpenNotes = onOpenNotes,
+                            onOpenNotifications = onOpenNotifications,
+                            onLaunchApp = onLaunchSwipeApp
+                        )
+                    }
                 }
             )
     ) {
@@ -317,7 +358,8 @@ fun HomeScreen(
                     weight = clockWeight,
                     onClockClick = onClockClick,
                     onDateClick = onDateClick,
-                    onShowAppPicker = { showAppPicker = true }
+                    onLockScreen = triggerScreenLock,
+                    onShowAppPicker = { if (!state.focusModeEnabled) showAppPicker = true }
                 )
             }
 
@@ -334,7 +376,9 @@ fun HomeScreen(
                     prefs = prefs,
                     haptic = haptic,
                     onDraggingGlobalChanged = { isDraggingGlobal = it },
-                    onShowAppPicker = { showAppPicker = true }
+                    onLockScreen = triggerScreenLock,
+                    onRequestExitFocus = { showExitFocusDialog = true },
+                    onShowAppPicker = { if (!state.focusModeEnabled) showAppPicker = true }
                 )
             }
 
@@ -365,12 +409,37 @@ fun HomeScreen(
     }
 
     // ── App picker sheet ──
-    if (showAppPicker) {
+    if (showAppPicker && !state.focusModeEnabled) {
         HomeAppPickerSheet(
             currentApps = state.homeApps,
             maxApps = state.homeAppsCount.coerceIn(1, 10),
             onDismiss = { showAppPicker = false },
             onHomeAppsChanged = onHomeAppsChanged
+        )
+    }
+
+    // ── Focus Mode Exit Confirmation ──
+    if (showExitFocusDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitFocusDialog = false },
+            title = { Text(stringResource(R.string.focus_exit_title)) },
+            text = { Text(stringResource(R.string.focus_exit_body)) },
+            dismissButton = {
+                TextButton(onClick = { showExitFocusDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showExitFocusDialog = false
+                        prefs.focusModeEnabled = false
+                        onHomeAppsChanged()
+                    }
+                ) {
+                    Text(stringResource(R.string.focus_exit_confirm))
+                }
+            }
         )
     }
 }
@@ -384,9 +453,13 @@ private fun ColumnScope.HomeClockSection(
     weight: Float,
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
+    onLockScreen: () -> Unit,
     onShowAppPicker: () -> Unit
 ) {
     val context = LocalContext.current
+    val doubleTapEnabledLatest = rememberUpdatedState(state.doubleTapToLockEnabled)
+    val onLockLatest = rememberUpdatedState(onLockScreen)
+    val onPickerLatest = rememberUpdatedState(onShowAppPicker)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -398,7 +471,10 @@ private fun ColumnScope.HomeClockSection(
                 .matchParentSize()
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onLongPress = { onShowAppPicker() }
+                        onDoubleTap = {
+                            if (doubleTapEnabledLatest.value) onLockLatest.value()
+                        },
+                        onLongPress = { onPickerLatest.value() }
                     )
                 }
         )
@@ -489,6 +565,8 @@ private fun ColumnScope.HomeAppsSection(
     prefs: Prefs,
     haptic: HapticFeedback,
     onDraggingGlobalChanged: (Boolean) -> Unit,
+    onLockScreen: () -> Unit,
+    onRequestExitFocus: () -> Unit,
     onShowAppPicker: () -> Unit
 ) {
     // ── Dynamic app spacing based on screen real-estate ──
@@ -502,9 +580,15 @@ private fun ColumnScope.HomeAppsSection(
     var isDragging by remember { mutableStateOf(false) }
     var draggedKey by remember { mutableStateOf<HomeReorderHelper.ReorderKey?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
-    val itemHeights = remember { FloatArray(11) }
+    val measuredHeights = remember { mutableMapOf<HomeReorderHelper.ReorderKey, Float>() }
+    val dragHeightsSnapshot = remember { mutableMapOf<HomeReorderHelper.ReorderKey, Float>() }
     val density = LocalDensity.current
     val spacingPx = with(density) { computedSpacing.dp.toPx() }
+    val latestApps = rememberUpdatedState(state.homeApps)
+    val latestSpacingPx = rememberUpdatedState(spacingPx)
+    val doubleTapEnabledLatest = rememberUpdatedState(state.doubleTapToLockEnabled)
+    val onLockLatest = rememberUpdatedState(onLockScreen)
+    val onPickerLatest = rememberUpdatedState(onShowAppPicker)
 
     fun homeAppKey(app: HomeApp): HomeReorderHelper.ReorderKey =
         HomeReorderHelper.ReorderKey(
@@ -514,15 +598,20 @@ private fun ColumnScope.HomeAppsSection(
             shortcutId = app.shortcutId
         )
 
-    // Non-snapshot holders so onDrag in the same frame as onDragStart sees the index.
+    // Non-snapshot holders so onDrag in the same frame as onDragStart sees the exact frozen snapshot.
     val liveDragIndex = remember { intArrayOf(-1) }
     val liveDragList = remember { mutableListOf<HomeApp>() }
     val liveDragKey = remember { arrayOfNulls<HomeReorderHelper.ReorderKey>(1) }
 
-    fun resolveDraggedIndex(): Int {
-        val key = liveDragKey[0] ?: draggedKey ?: return -1
-        val list = if (liveDragList.isNotEmpty()) liveDragList else reorderList
-        return list.indexOfFirst { homeAppKey(it) == key }
+    fun resetDragState() {
+        isDragging = false
+        draggedKey = null
+        liveDragIndex[0] = -1
+        liveDragKey[0] = null
+        liveDragList.clear()
+        dragHeightsSnapshot.clear()
+        dragY = 0f
+        onDraggingGlobalChanged(false)
     }
 
     LaunchedEffect(isDragging) {
@@ -537,18 +626,41 @@ private fun ColumnScope.HomeAppsSection(
     }
 
     fun persistHomeAppOrder(ordered: List<HomeApp>) {
+        // Keep temporarily hidden Home app slots so unhiding later restores them cleanly.
+        val hiddenSet = prefs.hiddenApps
+        val preservedHidden = buildList {
+            for (slot in 1..10) {
+                val label = prefs.getAppName(slot)
+                val pkg = prefs.getAppPackage(slot)
+                val user = prefs.getAppUser(slot)
+                if (label.isNotBlank() && HiddenAppsHelper.isHidden(pkg, user, hiddenSet)) {
+                    add(
+                        HomeAppSlot(
+                            label = label,
+                            packageName = pkg,
+                            activityClassName = prefs.getAppActivityClassName(slot),
+                            userString = user,
+                            isShortcut = prefs.getIsShortcut(slot),
+                            shortcutId = prefs.getShortcutId(slot)
+                        )
+                    )
+                }
+            }
+        }
+        val visibleSlots = ordered.map { app ->
+            HomeAppSlot(
+                label = app.label,
+                packageName = app.packageName,
+                activityClassName = app.activityClassName,
+                userString = app.userString,
+                isShortcut = app.isShortcut,
+                shortcutId = app.shortcutId
+            )
+        }
+        val combined = visibleSlots + preservedHidden
         prefs.replaceHomeApps(
-            apps = ordered.map { app ->
-                HomeAppSlot(
-                    label = app.label,
-                    packageName = app.packageName,
-                    activityClassName = app.activityClassName,
-                    userString = app.userString,
-                    isShortcut = app.isShortcut,
-                    shortcutId = app.shortcutId
-                )
-            },
-            maxSlots = prefs.maxHomeApps.coerceIn(1, 10)
+            apps = combined,
+            maxSlots = maxOf(prefs.maxHomeApps, combined.size).coerceIn(1, 10)
         )
         onHomeAppsChanged()
     }
@@ -558,49 +670,64 @@ private fun ColumnScope.HomeAppsSection(
         persistHomeAppOrder(reorderList.toList())
     }
 
-    fun handleDragDelta(deltaY: Float) {
-        val fromKey = resolveDraggedIndex()
-        val index = when {
-            fromKey >= 0 -> fromKey
-            liveDragIndex[0] >= 0 -> liveDragIndex[0]
-            else -> -1
+    fun handleDragStart(itemKey: HomeReorderHelper.ReorderKey) {
+        val startApps = latestApps.value
+        val resolvedIndex = startApps.indexOfFirst { homeAppKey(it) == itemKey }
+        if (resolvedIndex < 0) return
+        onDraggingGlobalChanged(true)
+        isDragging = true
+        reorderList.clear()
+        reorderList.addAll(startApps)
+        liveDragList.clear()
+        liveDragList.addAll(startApps)
+        dragHeightsSnapshot.clear()
+        startApps.forEach { app ->
+            val key = homeAppKey(app)
+            measuredHeights[key]?.let { dragHeightsSnapshot[key] = it }
         }
-        if (index < 0) return
-        val previousIndex = index
+        draggedKey = itemKey
+        liveDragKey[0] = itemKey
+        liveDragIndex[0] = resolvedIndex
+        dragY = 0f
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    fun handleDragDelta(deltaY: Float) {
+        val key = liveDragKey[0] ?: draggedKey ?: return
         val workingList = if (liveDragList.isNotEmpty()) liveDragList.toList() else reorderList.toList()
-        val (newList, newIndex, remaining) = HomeReorderHelper.applyDragCascade(
+        val index = workingList.indexOfFirst { homeAppKey(it) == key }
+        if (index < 0) return
+        val (newList, newIndex, remaining) = HomeReorderHelper.applyDragCascadeByKey(
             list = workingList,
             draggedIndex = index,
             dragY = dragY + deltaY,
-            itemHeights = itemHeights,
+            heightsByKey = dragHeightsSnapshot,
             keyOf = ::homeAppKey
         )
-        if (newIndex != previousIndex || newList != workingList) {
+        if (newIndex != index || newList != workingList) {
             reorderList.clear()
             reorderList.addAll(newList)
             liveDragList.clear()
             liveDragList.addAll(newList)
             liveDragIndex[0] = newIndex
-            if (newIndex in newList.indices) {
-                val movedKey = homeAppKey(newList[newIndex])
-                draggedKey = movedKey
-                liveDragKey[0] = movedKey
-            }
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
         dragY = remaining
     }
 
+    val onDragStartLatest = rememberUpdatedState(::handleDragStart)
     val onDragDelta = rememberUpdatedState<(Float) -> Unit>(::handleDragDelta)
     val onDragEndLatest = rememberUpdatedState<() -> Unit> {
-        commitReorder()
-        isDragging = false
-        draggedKey = null
-        liveDragIndex[0] = -1
-        liveDragKey[0] = null
-        liveDragList.clear()
-        dragY = 0f
-        onDraggingGlobalChanged(false)
+        if (reorderList.isNotEmpty() && reorderList.toList() != latestApps.value) {
+            commitReorder()
+        }
+        resetDragState()
+    }
+    val onDragCancelLatest = rememberUpdatedState<() -> Unit> {
+        // Cancel reverts instead of committing an accidental partial order.
+        reorderList.clear()
+        reorderList.addAll(latestApps.value)
+        resetDragState()
     }
 
     Column(
@@ -620,9 +747,14 @@ private fun ColumnScope.HomeAppsSection(
                     .matchParentSize()
                     .pointerInput(Unit) {
                         detectTapGestures(
+                            onDoubleTap = {
+                                if (!isDragging && doubleTapEnabledLatest.value) {
+                                    onLockLatest.value()
+                                }
+                            },
                             onLongPress = {
                                 if (isDragging) return@detectTapGestures
-                                onShowAppPicker()
+                                onPickerLatest.value()
                             }
                         )
                     }
@@ -640,7 +772,7 @@ private fun ColumnScope.HomeAppsSection(
                 horizontalAlignment = appAlign,
                 verticalArrangement = appArrangement
             ) {
-                displayApps.forEachIndexed { index, app ->
+                displayApps.forEach { app ->
                     val itemKey = homeAppKey(app)
                     key(itemKey) {
                     val isThisDragged = isDragging && draggedKey == itemKey
@@ -650,8 +782,9 @@ private fun ColumnScope.HomeAppsSection(
                             .fillMaxWidth()
                             .zIndex(if (isThisDragged) 10f else 0f)
                             .onGloballyPositioned { coords ->
-                                if (index in itemHeights.indices) {
-                                    itemHeights[index] = coords.size.height.toFloat() + spacingPx
+                                // Freeze measured heights during an active drag so swaps never destabilize math.
+                                if (!isDragging) {
+                                    measuredHeights[itemKey] = coords.size.height.toFloat() + latestSpacingPx.value
                                 }
                             }
                             .graphicsLayer {
@@ -681,19 +814,7 @@ private fun ColumnScope.HomeAppsSection(
                                 .pointerInput(itemKey) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
-                                            onDraggingGlobalChanged(true)
-                                            isDragging = true
-                                            reorderList.clear()
-                                            reorderList.addAll(state.homeApps)
-                                            liveDragList.clear()
-                                            liveDragList.addAll(state.homeApps)
-                                            draggedKey = itemKey
-                                            liveDragKey[0] = itemKey
-                                            liveDragIndex[0] = liveDragList.indexOfFirst {
-                                                homeAppKey(it) == itemKey
-                                            }.let { resolved -> if (resolved >= 0) resolved else index }
-                                            dragY = 0f
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onDragStartLatest.value(itemKey)
                                         },
                                         onDrag = { change, amount ->
                                             change.consume()
@@ -703,18 +824,7 @@ private fun ColumnScope.HomeAppsSection(
                                             onDragEndLatest.value()
                                         },
                                         onDragCancel = {
-                                            if (reorderList.isNotEmpty() &&
-                                                reorderList.toList() != state.homeApps
-                                            ) {
-                                                commitReorder()
-                                            }
-                                            isDragging = false
-                                            draggedKey = null
-                                            liveDragIndex[0] = -1
-                                            liveDragKey[0] = null
-                                            liveDragList.clear()
-                                            dragY = 0f
-                                            onDraggingGlobalChanged(false)
+                                            onDragCancelLatest.value()
                                         }
                                     )
                                 }
@@ -747,9 +857,10 @@ private fun ColumnScope.HomeAppsSection(
         }
 
         HomeFooterBlock(
-            alignment = appAlign,
-            appTextAlign = appTextAlign,
-            batteryLevel = state.batteryLevel
+            batteryLevel = state.batteryLevel,
+            focusModeEnabled = state.focusModeEnabled,
+            onLockScreen = onLockScreen,
+            onRequestExitFocus = onRequestExitFocus
         )
     }
 }
@@ -758,28 +869,114 @@ private fun ColumnScope.HomeAppsSection(
 
 @Composable
 private fun HomeFooterBlock(
-    alignment: Alignment.Horizontal,
-    appTextAlign: TextAlign,
-    batteryLevel: Int
+    batteryLevel: Int,
+    focusModeEnabled: Boolean,
+    onLockScreen: () -> Unit,
+    onRequestExitFocus: () -> Unit
 ) {
-    Column(
+    // Battery % stays anchored on the start edge; Lock and Focus Mode icons stay on the right.
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 8.dp, bottom = 12.dp),
-        horizontalAlignment = alignment
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = "$batteryLevel%",
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontWeight = FontWeight.Normal,
-                letterSpacing = 0.5.sp
-            ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f),
-            textAlign = appTextAlign,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
+        BatteryLabel(batteryLevel)
+        FooterControls(
+            focusModeEnabled = focusModeEnabled,
+            onLockScreen = onLockScreen,
+            onRequestExitFocus = onRequestExitFocus
         )
+    }
+}
+
+@Composable
+private fun BatteryLabel(batteryLevel: Int) {
+    Text(
+        text = "$batteryLevel%",
+        style = MaterialTheme.typography.bodySmall.copy(
+            fontWeight = FontWeight.Normal,
+            letterSpacing = 0.5.sp,
+            fontFeatureSettings = "tnum"
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f)
+    )
+}
+
+@Composable
+private fun FooterControls(
+    focusModeEnabled: Boolean,
+    onLockScreen: () -> Unit,
+    onRequestExitFocus: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var holdProgress by remember { mutableFloatStateOf(0f) }
+    val onExitLatest = rememberUpdatedState(onRequestExitFocus)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(VoidDimens.compactSpacing)
+    ) {
+        IconButton(
+            onClick = onLockScreen,
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Lock,
+                contentDescription = stringResource(R.string.home_lock_screen),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        if (focusModeEnabled) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(32.dp)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            val start = System.currentTimeMillis()
+                            val ticker = scope.launch {
+                                while (true) {
+                                    val elapsed = System.currentTimeMillis() - start
+                                    holdProgress = FocusModeHelper.holdProgress(elapsed)
+                                    if (FocusModeHelper.shouldPromptExit(elapsed)) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onExitLatest.value()
+                                        break
+                                    }
+                                    delay(50L)
+                                }
+                            }
+                            try {
+                                waitForUpOrCancellation()
+                            } finally {
+                                ticker.cancel()
+                                holdProgress = 0f
+                            }
+                        }
+                    }
+            ) {
+                if (holdProgress > 0f) {
+                    CircularProgressIndicator(
+                        progress = { holdProgress },
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.CenterFocusStrong,
+                    contentDescription = stringResource(R.string.focus_exit_button),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (holdProgress > 0f) 0.9f else 0.55f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
     }
 }
 
@@ -793,26 +990,42 @@ private fun HomeAppPickerSheet(
 ) {
     val context = LocalContext.current
     val prefs = remember { Prefs.get(context) }
-    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val allApps = remember { mutableStateListOf<AppModel>() }
+    val cachedApps by AppCacheManager.appCacheFlow.collectAsStateWithLifecycle()
+    val allApps = remember(cachedApps) {
+        val hiddenApps = prefs.hiddenApps
+        cachedApps.filter { app ->
+            app !is AppModel.PinnedShortcut &&
+                !HiddenAppsHelper.isHidden(app.appPackage, app.user.toString(), hiddenApps)
+        }
+    }
     var search by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
-        scope.launch {
-            allApps.addAll(getAppsList(context, prefs))
+        if (AppCacheManager.appCacheFlow.value.isEmpty()) {
+            AppCacheManager.initializeCache(context)
         }
+        AppCacheManager.syncCache(context)
     }
 
-    val selectedApps = remember { mutableStateListOf<HomeApp>() }
+    val selectedApps = remember { mutableStateListOf<HomeApp>().apply { addAll(currentApps) } }
     LaunchedEffect(currentApps) {
-        selectedApps.clear()
-        selectedApps.addAll(currentApps)
+        if (selectedApps.toList() != currentApps) {
+            selectedApps.clear()
+            selectedApps.addAll(currentApps)
+        }
     }
-    val filtered by remember {
-        derivedStateOf {
-            if (search.isBlank()) allApps.toList()
-            else allApps.filter { it.appLabel.contains(search, ignoreCase = true) }
+    val filtered = remember(allApps, search) {
+        if (search.isBlank()) {
+            allApps
+        } else {
+            SearchRanker.filterAndSort(
+                items = allApps,
+                query = search,
+                primary = { it.appLabel },
+                related = { SearchRanker.packageKeywords(it.appPackage) },
+                tieBreaker = compareBy(String.CASE_INSENSITIVE_ORDER) { it.appLabel },
+            )
         }
     }
 

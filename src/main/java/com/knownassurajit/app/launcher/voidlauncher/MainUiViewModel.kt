@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import android.app.usage.UsageStatsManager
 import com.knownassurajit.app.launcher.voidlauncher.data.HomeAppsCap
 import com.knownassurajit.app.launcher.voidlauncher.data.HomescreenPreferences
+import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsHelper
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeTextColor
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
@@ -68,7 +69,9 @@ data class MainUiState(
     val homeAppsColor: String = HomeTextColor.Default.key,
     val clockFontWeight: Int = HomeStyle.DEFAULT_CLOCK_WEIGHT,
     val homeAppsFontWeight: Int = HomeStyle.DEFAULT_APP_WEIGHT,
-    val homeSidePaddingDp: Float = HomeStyle.DEFAULT_SIDE_PADDING_DP
+    val homeSidePaddingDp: Float = HomeStyle.DEFAULT_SIDE_PADDING_DP,
+    val focusModeEnabled: Boolean = false,
+    val doubleTapToLockEnabled: Boolean = false
 )
 
 /** Copies every Home setting from [hs]; the one mapping shared by the change listener and [MainUiViewModel.refreshFromPrefs]. */
@@ -107,7 +110,9 @@ internal fun MainUiState.withHomescreenPreferences(hs: HomescreenPreferences): M
     homeAppsColor = hs.homeAppsColor,
     clockFontWeight = hs.clockFontWeight,
     homeAppsFontWeight = hs.homeAppsFontWeight,
-    homeSidePaddingDp = hs.homeSidePaddingDp
+    homeSidePaddingDp = hs.homeSidePaddingDp,
+    focusModeEnabled = hs.focusModeEnabled,
+    doubleTapToLockEnabled = hs.doubleTapToLockEnabled
 )
 
 data class HomeApp(
@@ -205,9 +210,13 @@ class MainUiViewModel(application: Application) : AndroidViewModel(application) 
         // Observe pref changes — fully reactive propagation
         viewModelScope.launch {
             var lastMaxApps = -1
+            var lastHiddenApps: Set<String>? = null
             prefs.homescreenPreferences.collect { hsPrefs ->
-                val reloadApps = HomeAppsCap.shouldReloadHomeApps(lastMaxApps, hsPrefs.maxApps)
+                val currentHidden = prefs.hiddenApps
+                val reloadApps = HomeAppsCap.shouldReloadHomeApps(lastMaxApps, hsPrefs.maxApps) ||
+                    lastHiddenApps != currentHidden
                 lastMaxApps = hsPrefs.maxApps
+                lastHiddenApps = currentHidden
                 val apps = if (reloadApps) loadHomeApps(hsPrefs.maxApps) else _uiState.value.homeApps
                 _uiState.update { it.withHomescreenPreferences(hsPrefs).copy(homeApps = apps) }
                 // Re-format time immediately when format changes
@@ -230,17 +239,20 @@ class MainUiViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun loadHomeApps(count: Int): List<HomeApp> {
         val apps = mutableListOf<HomeApp>()
+        val hidden = prefs.hiddenApps
         val limit = count.coerceIn(0, 10)
         for (i in 1..limit) {
             val name = prefs.getAppName(i)
-            if (name.isNotBlank()) {
+            val pkg = prefs.getAppPackage(i)
+            val user = prefs.getAppUser(i)
+            if (name.isNotBlank() && !HiddenAppsHelper.isHidden(pkg, user, hidden)) {
                 apps.add(
                     HomeApp(
                         position = i,
                         label = name,
-                        packageName = prefs.getAppPackage(i),
+                        packageName = pkg,
                         activityClassName = prefs.getAppActivityClassName(i),
-                        userString = prefs.getAppUser(i),
+                        userString = user,
                         isShortcut = prefs.getIsShortcut(i),
                         shortcutId = prefs.getShortcutId(i)
                     )

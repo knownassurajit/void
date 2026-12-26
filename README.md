@@ -35,10 +35,13 @@
 - **Granular Home Styling**: Per-block (clock, home apps) size, weight, any color (spectrum picker, hex codes, theme colors) and opacity, plus spacing, side margins and the clock/apps split, with a live preview in Settings.
 - **Material 3 Expressive**: Expressive theme, motion, shapes and type; segmented Settings and Notes; connected button groups.
 - **Deep Android 15 Integration**: Full support for Private Space, allowing you to access hidden and secure apps directly from the drawer.
+- **Hidden Apps with 4-Digit PIN**: Long-press any app in the App Library to hide it (separate from Private Space) behind a salted 4-digit PIN with security-question recovery (3 questions; at least 1 required). Hidden apps stay suppressed on Home and in the App Library until unhidden from **Settings → Privacy & hidden apps**.
+- **Focus Mode**: Jumps straight to the Home screen and hides the App Library and launcher Settings while keeping your configured left/right swipe panels, notification bar, calls, alarms, and reminders accessible. Hold the Focus Mode icon next to the Lock icon in the Home footer for 10 seconds to exit.
+- **Double Tap to Lock**: Double-tap empty space on Home (or tap the footer Lock icon) to lock via Accessibility Service (`GLOBAL_ACTION_LOCK_SCREEN`, preserving biometrics on API 28+) with Device Admin fallback on API 26–27.
 - **Digital Wellbeing**: Screen time and unlock counts are integrated directly into the home screen for at-a-glance awareness.
 - **Fluid Gestures**: Swipe up for apps, swipe down for the in-app notification list (toggle in Settings), and custom left/right actions. Panels move the way you swipe: swipe right and the panel slides in from the left edge, swipe up and the drawer rises from the bottom, while Home follows your finger and moves the same way underneath. Letting go after 56 dp or a quick flick opens it, moving back cancels it, swipes that start right at a screen edge work, and an app set as a swipe action opens at once while Home carries the swipe on, pushed aside and dimmed (Android 11 and earlier also slide the app in from the same side). Motion uses Material 3 spring physics that the animation-speed setting scales. The system back gesture (Android 14+) shows the Material predictive-back preview on every screen, and a swipe inside a screen toward its edge also leaves it (56 dp or a quick flick). See [`docs/architecture/motion.md`](docs/architecture/motion.md).
 - **Modern UI**: Built with 100% Jetpack Compose and Material 3. Choose from 36 launcher fonts in a searchable picker: six bundled families that work offline (Google Sans default, DM Sans, Geist, Inter, Manrope, Plus Jakarta Sans), 29 Google Fonts families downloaded on demand by Google Play services (Poppins, Work Sans, Karla, Raleway, Inconsolata, Roboto, Source Serif 4, and more), and the system font. See [`docs/features/fonts.md`](docs/features/fonts.md).
-- **Searchable settings**: Grouped Look / Home / App library / Gestures & motion / Features / Permissions, with animation speed and content swipe-to-back.
+- **Searchable Settings Hub**: Clean hub linking to dedicated sub-pages (Appearance, Home, App drawer, Gestures, Features & Focus mode, Privacy & hidden apps, Backup & restore, Permissions), with global search and JSON configuration import/export.
 
 ---
 
@@ -69,7 +72,7 @@ VOID Launcher leverages the latest Android development stack for maximum perform
 - **State Management**: Clean Architecture with Fragments/Single-Activity and shared `MainViewModel` using Kotlin Coroutines and Flow.
 - **Intelligence**: Integrated with **ML Kit GenAI** for on-device notification processing.
 - **Background Tasks**: Powered by `WorkManager` for reliable, low-impact operations like wallpaper updates.
-- **Persistence**: Hybrid approach using `SharedPreferences` and JSON for lightweight, fast data access.
+- **Persistence**: `SharedPreferences` (guarded with schema versioning, type-safe reads, an automatic recovery snapshot, and explicit Android backup/device-transfer rules) plus validated JSON import/export for launcher configuration.
 
 ---
 

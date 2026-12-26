@@ -1,19 +1,20 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
+    <!-- Persist launcher preferences and notes across cloud restore and device transfers. -->
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <include
+            domain="sharedpref"
+            path="com.knownassurajit.app.launcher.voidlauncher.xml" />
+        <include
+            domain="sharedpref"
+            path="void_notes.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include
+            domain="sharedpref"
+            path="com.knownassurajit.app.launcher.voidlauncher.xml" />
+        <include
+            domain="sharedpref"
+            path="void_notes.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>

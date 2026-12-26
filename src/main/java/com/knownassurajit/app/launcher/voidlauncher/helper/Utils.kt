@@ -104,7 +104,7 @@ suspend fun getAppsList(
                     // if the current app is not VOID Launcher
                     if (app.applicationInfo.packageName != BuildConfig.APPLICATION_ID) {
                         // is this a hidden app?
-                        if (hiddenApps.contains(app.applicationInfo.packageName + "|" + profile.toString())) {
+                        if (HiddenAppsHelper.isHidden(app.applicationInfo.packageName, profile.toString(), hiddenApps)) {
                             if (includeHiddenApps) {
                                 appList.add(appModel)
                             }
@@ -179,13 +179,11 @@ private suspend fun getPinnedShortcuts(
 // This is to ensure backward compatibility with older app versions
 // which did not support multiple user profiles
 private fun upgradeHiddenApps(prefs: Prefs) {
-    val hiddenAppsSet = prefs.hiddenApps
-    val newHiddenAppsSet = mutableSetOf<String>()
-    for (hiddenPackage in hiddenAppsSet) {
-        if (hiddenPackage.contains("|")) newHiddenAppsSet.add(hiddenPackage)
-        else newHiddenAppsSet.add(hiddenPackage + android.os.Process.myUserHandle().toString())
-    }
-    prefs.hiddenApps = newHiddenAppsSet
+    val defaultUser = android.os.Process.myUserHandle().toString()
+    val newHiddenAppsSet = prefs.hiddenApps
+        .map { HiddenAppsHelper.normalizeLegacyKey(it, defaultUser) }
+        .toSet()
+    prefs.hiddenApps = newHiddenAppsSet.toMutableSet()
     prefs.hiddenAppsUpdated = true
 }
 

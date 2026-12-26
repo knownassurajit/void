@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import android.view.Gravity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -27,13 +30,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Brightness4
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.FormatBold
@@ -58,7 +65,9 @@ import androidx.compose.material.icons.filled.SwipeRight
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Transform
+import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.ViewDay
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.outlined.Info
@@ -86,15 +95,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -102,23 +116,39 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
+import com.knownassurajit.app.launcher.voidlauncher.BuildConfig
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
 import com.knownassurajit.app.launcher.voidlauncher.MainUiState
 import com.knownassurajit.app.launcher.voidlauncher.R
+import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
+import com.knownassurajit.app.launcher.voidlauncher.data.ConfigBackupCodec
+import com.knownassurajit.app.launcher.voidlauncher.data.ConfigImportError
+import com.knownassurajit.app.launcher.voidlauncher.data.ConfigImportResult
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
+import com.knownassurajit.app.launcher.voidlauncher.data.PrefsGuardrails
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs.SwipeAction
 import com.knownassurajit.app.launcher.voidlauncher.data.font.FontAvailability
 import com.knownassurajit.app.launcher.voidlauncher.data.font.FontCatalog
 import com.knownassurajit.app.launcher.voidlauncher.data.font.FontCoverage
 import com.knownassurajit.app.launcher.voidlauncher.data.font.fontAvailability
 import com.knownassurajit.app.launcher.voidlauncher.data.font.stateOf
+import com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager
 import com.knownassurajit.app.launcher.voidlauncher.helper.FeatureAvailability
 import com.knownassurajit.app.launcher.voidlauncher.helper.FontRepository
+import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsSecurityQuestion
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.PrivateSpaceHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.ScreenLockHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.SearchRanker
+import com.knownassurajit.app.launcher.voidlauncher.helper.getAppsList
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.FontPicker
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.HomePreviewContent
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.PinDialogMode
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.PinPasscodeDialog
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.ScaledScreenPreview
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.SecurityQuestionResetDialog
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.SecurityQuestionsSetupDialog
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.SettingActionItem
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.SettingChoiceItem
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.SettingColorItem
@@ -140,6 +170,9 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.PanelEdge
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.font.rememberFontResolution
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.rememberVoidMotionScheme
+import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -155,8 +188,12 @@ private typealias SettingRows = MutableList<@Composable () -> Unit>
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(
+    onBack: () -> Unit,
+    onEnterFocusMode: () -> Unit = onBack,
+) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val prefs = remember { Prefs.get(context) }
 
     var maxHomeApps by remember { mutableIntStateOf(prefs.maxHomeApps) }
@@ -203,6 +240,8 @@ fun SettingsScreen(onBack: () -> Unit) {
 
     var enableGestures by remember { mutableStateOf(prefs.enableGestures) }
     var enableSwipeDownNotifications by remember { mutableStateOf(prefs.enableSwipeDownNotifications) }
+    var doubleTapToLock by remember { mutableStateOf(prefs.doubleTapToLockEnabled) }
+    var focusModeEnabled by remember { mutableStateOf(prefs.focusModeEnabled) }
     var enableSummary by remember { mutableStateOf(prefs.enableNotificationSummary) }
     var enableWidgets by remember { mutableStateOf(prefs.enableWidgets) }
     var enableNotes by remember { mutableStateOf(prefs.enableNotes) }
@@ -211,12 +250,348 @@ fun SettingsScreen(onBack: () -> Unit) {
     var contentSwipeToBack by remember { mutableStateOf(prefs.contentSwipeToBack) }
     var privateSpacePlacement by remember { mutableStateOf(prefs.privateSpacePlacement) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedGroup by remember { mutableStateOf<SettingsGroupKey?>(null) }
+    var showFocusEnableGuide by remember { mutableStateOf(false) }
+    var showPrivacyPinGate by remember { mutableStateOf(false) }
+    var showSetupPinForPrivacy by remember { mutableStateOf(false) }
+    var pendingSetupPin by remember { mutableStateOf<String?>(null) }
+    var showVerifyCurrentPinForChange by remember { mutableStateOf(false) }
+    var showChangePinDialog by remember { mutableStateOf(false) }
+    var showVerifyCurrentPinForReset by remember { mutableStateOf(false) }
+    var activeResetQuestion by remember { mutableStateOf<HiddenAppsSecurityQuestion?>(null) }
+    var hasPrivacyPin by remember { mutableStateOf(prefs.hasHiddenAppsPin) }
+    var privacyUnlocked by remember { mutableStateOf(false) }
+    var hiddenAppsList by remember { mutableStateOf<List<AppModel>>(emptyList()) }
+    var pendingImport by remember { mutableStateOf<ConfigImportResult.Success?>(null) }
+    val coroutineScope = rememberCoroutineScope()
 
-    val isPrivateSpaceConfigured = remember { PrivateSpaceHelper.getPrivateSpaceProfile(context) != null }
-    val privateSpaceAvailable = FeatureAvailability.isPrivateSpaceAvailable(context)
+    fun refreshHiddenApps() {
+        coroutineScope.launch {
+            hiddenAppsList = getAppsList(context, prefs, includeRegularApps = false, includeHiddenApps = true)
+        }
+    }
+
+    LaunchedEffect(selectedGroup, searchQuery, privacyUnlocked) {
+        if (shouldAutoLockPrivacy(privacyUnlocked, selectedGroup, searchQuery)) {
+            privacyUnlocked = false
+            hiddenAppsList = emptyList()
+        } else if (selectedGroup == SettingsGroupKey.PRIVACY && privacyUnlocked && searchQuery.isBlank()) {
+            refreshHiddenApps()
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        privacyUnlocked = false
+        hiddenAppsList = emptyList()
+        showPrivacyPinGate = false
+        showSetupPinForPrivacy = false
+        pendingSetupPin = null
+        showVerifyCurrentPinForChange = false
+        showChangePinDialog = false
+        showVerifyCurrentPinForReset = false
+        activeResetQuestion = null
+    }
+
+    fun reloadFromPrefs() {
+        maxHomeApps = prefs.maxHomeApps
+        showClock = prefs.showClockWidget
+        showDate = prefs.showDateWidget
+        clockHorizontalAlignment = prefs.clockAlignment
+        clockVerticalAlignment = prefs.clockVerticalAlignment
+        appHorizontalAlignment = prefs.homeAlignment
+        appVerticalAlignment = prefs.homeVerticalAlignment
+        showScreenTime = prefs.showScreenTimeWidget
+        autoShowKeyboard = prefs.autoShowKeyboard
+        showAlphabetCategories = prefs.showAlphabetCategories
+        showStatusBar = prefs.showStatusBar
+        homeTextSize = prefs.homeTextSizeScale
+        drawerTextSize = prefs.appDrawerTextSizeScale
+        appSpacing = prefs.appSpacingDp
+        leftSwipeAction = prefs.leftSwipeAction
+        rightSwipeAction = prefs.rightSwipeAction
+        leftSwipeApp = prefs.leftSwipeAppPackage
+        rightSwipeApp = prefs.rightSwipeAppPackage
+        clockSectionWeight = prefs.clockSectionWeight
+        clockSizeScale = prefs.clockSizeScale
+        dateSizeScale = prefs.dateSizeScale
+        screenTimeSizeScale = prefs.screenTimeSizeScale
+        showHomeApps = prefs.showHomeApps
+        homeSectionOrder = prefs.homeSectionOrder
+        privateSpaceEnabled = prefs.privateSpaceEnabled
+        privateSpaceIconColor = prefs.privateSpaceIconColor
+        appFont = prefs.appFont
+        use24HourClock = prefs.use24HourClock
+        showSeconds = prefs.showClockSeconds
+        clockOpacity = prefs.clockOpacity
+        homeAppsOpacity = prefs.homeAppsOpacity
+        clockColor = prefs.clockColor
+        homeAppsColor = prefs.homeAppsColor
+        clockFontWeight = prefs.clockFontWeight
+        homeAppsFontWeight = prefs.homeAppsFontWeight
+        homeSidePadding = prefs.homeSidePaddingDp
+        enableGestures = prefs.enableGestures
+        enableSwipeDownNotifications = prefs.enableSwipeDownNotifications
+        doubleTapToLock = prefs.doubleTapToLockEnabled
+        focusModeEnabled = prefs.focusModeEnabled
+        enableSummary = prefs.enableNotificationSummary
+        enableWidgets = prefs.enableWidgets
+        enableNotes = prefs.enableNotes
+        notesTitleAlignment = prefs.notesTitleAlignment
+        animationSpeed = prefs.animationSpeed
+        contentSwipeToBack = prefs.contentSwipeToBack
+        privateSpacePlacement = prefs.privateSpacePlacement
+        hasPrivacyPin = prefs.hasHiddenAppsPin
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val message = withContext(Dispatchers.IO) {
+                runCatching {
+                    val payload = prefs.exportConfigJson(BuildConfig.VERSION_NAME)
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(payload.json.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    } ?: error("Output stream unavailable")
+                    resources.getString(R.string.settings_export_success, payload.settingsCount)
+                }.getOrElse {
+                    Log.w(TAG, "config_export_failed error=${it.javaClass.simpleName}")
+                    resources.getString(R.string.settings_export_failed)
+                }
+            }
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                readBoundedUtf8(context, uri, PrefsGuardrails.MAX_BACKUP_BYTES)
+            }
+            if (result == null) {
+                snackbarHostState.showSnackbar(resources.getString(R.string.settings_import_read_failed))
+                return@launch
+            }
+            if (result.tooLarge) {
+                snackbarHostState.showSnackbar(resources.getString(R.string.settings_import_error_too_large))
+                return@launch
+            }
+            when (val decoded = withContext(Dispatchers.Default) { ConfigBackupCodec.decode(result.text) }) {
+                is ConfigImportResult.Success -> pendingImport = decoded
+                is ConfigImportResult.Failure -> {
+                    Log.w(TAG, "config_import_rejected reason=${decoded.error}")
+                    snackbarHostState.showSnackbar(resources.getString(importErrorStringRes(decoded.error)))
+                }
+            }
+        }
+    }
+
+    val privateSpaceSnapshot by PrivateSpaceHelper.stateFlow.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        if (!privateSpaceSnapshot.initialized) {
+            PrivateSpaceHelper.refreshState(context, prefs)
+        }
+    }
+    val isPrivateSpaceConfigured = privateSpaceSnapshot.hasProfile
+    val privateSpaceAvailable = privateSpaceSnapshot.isAvailable
 
     if (showDeveloperInfo) {
         DeveloperInfoDialog(onDismiss = { showDeveloperInfo = false })
+    }
+
+    if (showFocusEnableGuide) {
+        AlertDialog(
+            onDismissRequest = { showFocusEnableGuide = false },
+            title = { Text(stringResource(R.string.focus_enable_guide_title)) },
+            text = { Text(stringResource(R.string.focus_enable_guide_body)) },
+            dismissButton = {
+                TextButton(onClick = { showFocusEnableGuide = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showFocusEnableGuide = false
+                        focusModeEnabled = true
+                        prefs.focusModeEnabled = true
+                        onEnterFocusMode()
+                    }
+                ) {
+                    Text(stringResource(R.string.focus_enable_confirm))
+                }
+            }
+        )
+    }
+
+    if (showSetupPinForPrivacy) {
+        PinPasscodeDialog(
+            title = stringResource(R.string.hidden_pin_create_title),
+            mode = PinDialogMode.CREATE,
+            onDismiss = {
+                showSetupPinForPrivacy = false
+                pendingSetupPin = null
+            },
+            onSuccess = { newPin ->
+                pendingSetupPin = newPin
+                showSetupPinForPrivacy = false
+            }
+        )
+    }
+
+    pendingSetupPin?.let { chosenPin ->
+        SecurityQuestionsSetupDialog(
+            onDismiss = { pendingSetupPin = null },
+            onSave = { answers ->
+                prefs.setHiddenAppsPinWithQuestions(chosenPin, answers)
+                pendingSetupPin = null
+                hasPrivacyPin = prefs.hasHiddenAppsPin
+                searchQuery = ""
+                privacyUnlocked = true
+                selectedGroup = SettingsGroupKey.PRIVACY
+            }
+        )
+    }
+
+    fun startSecurityQuestionReset() {
+        HiddenAppsHelper.pickRandomQuestion(prefs.configuredSecurityQuestions())?.let { question ->
+            activeResetQuestion = question
+        }
+    }
+
+    if (showPrivacyPinGate) {
+        val canUseForgotPin = shouldShowForgotPinOnPrivacyGate(prefs.hasSecurityQuestions)
+        PinPasscodeDialog(
+            title = stringResource(R.string.settings_group_privacy),
+            mode = PinDialogMode.VERIFY,
+            onDismiss = { showPrivacyPinGate = false },
+            onVerify = { prefs.verifyHiddenAppsPin(it) },
+            onSuccess = {
+                showPrivacyPinGate = false
+                searchQuery = ""
+                privacyUnlocked = true
+                selectedGroup = SettingsGroupKey.PRIVACY
+            },
+            forgotActionLabel = if (canUseForgotPin) stringResource(R.string.hidden_pin_forgot) else null,
+            onForgotClick = if (canUseForgotPin) {
+                {
+                    showPrivacyPinGate = false
+                    startSecurityQuestionReset()
+                }
+            } else {
+                null
+            }
+        )
+    }
+
+    activeResetQuestion?.let { question ->
+        SecurityQuestionResetDialog(
+            question = question,
+            onDismiss = { activeResetQuestion = null },
+            onVerifyAnswer = { shownQuestion, answer ->
+                prefs.verifySecurityAnswer(shownQuestion, answer)
+            },
+            onVerified = {
+                activeResetQuestion = null
+                prefs.resetPinAndSecurityQuestions()
+                hasPrivacyPin = prefs.hasHiddenAppsPin
+                privacyUnlocked = false
+                hiddenAppsList = emptyList()
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(resources.getString(R.string.hidden_pin_reset_done))
+                }
+            }
+        )
+    }
+
+    if (showVerifyCurrentPinForChange) {
+        val canUseForgotPin = shouldShowForgotPinOnPrivacyGate(prefs.hasSecurityQuestions)
+        PinPasscodeDialog(
+            title = stringResource(R.string.settings_hidden_apps_change_pin),
+            subtitle = stringResource(R.string.hidden_pin_verify_current_prompt),
+            mode = PinDialogMode.VERIFY,
+            onDismiss = { showVerifyCurrentPinForChange = false },
+            onVerify = { prefs.verifyHiddenAppsPin(it) },
+            onSuccess = {
+                showVerifyCurrentPinForChange = false
+                showChangePinDialog = true
+            },
+            forgotActionLabel = if (canUseForgotPin) stringResource(R.string.hidden_pin_forgot) else null,
+            onForgotClick = if (canUseForgotPin) {
+                {
+                    showVerifyCurrentPinForChange = false
+                    startSecurityQuestionReset()
+                }
+            } else {
+                null
+            }
+        )
+    }
+
+    if (showChangePinDialog) {
+        PinPasscodeDialog(
+            title = stringResource(R.string.settings_hidden_apps_change_pin),
+            subtitle = stringResource(R.string.hidden_pin_create_prompt),
+            mode = PinDialogMode.CREATE,
+            onDismiss = { showChangePinDialog = false },
+            onSuccess = { newPin ->
+                prefs.setHiddenAppsPin(newPin)
+                hasPrivacyPin = prefs.hasHiddenAppsPin
+                showChangePinDialog = false
+                coroutineScope.launch { snackbarHostState.showSnackbar(resources.getString(R.string.done)) }
+            }
+        )
+    }
+
+    if (showVerifyCurrentPinForReset) {
+        PinPasscodeDialog(
+            title = stringResource(R.string.settings_hidden_apps_reset),
+            subtitle = stringResource(R.string.hidden_pin_verify_current_prompt),
+            mode = PinDialogMode.VERIFY,
+            onDismiss = { showVerifyCurrentPinForReset = false },
+            onVerify = { prefs.verifyHiddenAppsPin(it) },
+            onSuccess = {
+                showVerifyCurrentPinForReset = false
+                prefs.resetPinAndSecurityQuestions()
+                hasPrivacyPin = prefs.hasHiddenAppsPin
+                privacyUnlocked = false
+                hiddenAppsList = emptyList()
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(resources.getString(R.string.hidden_pin_reset_done))
+                }
+            }
+        )
+    }
+
+    pendingImport?.let { candidate ->
+        ImportConfigConfirmDialog(
+            settingsCount = candidate.preferences.size,
+            renamesCount = candidate.appRenames.size,
+            skippedCount = candidate.skippedCount,
+            onDismiss = { pendingImport = null },
+            onConfirm = {
+                pendingImport = null
+                coroutineScope.launch {
+                    val applied = withContext(Dispatchers.IO) { prefs.applyConfigImport(candidate) }
+                    reloadFromPrefs()
+                    val msg = if (applied.skippedCount > 0) {
+                        resources.getString(
+                            R.string.settings_import_success_with_skipped,
+                            applied.settingsCount,
+                            applied.skippedCount
+                        )
+                    } else {
+                        resources.getString(R.string.settings_import_success, applied.settingsCount)
+                    }
+                    snackbarHostState.showSnackbar(msg)
+                }
+            }
+        )
     }
 
     // Everything the previews draw, as Settings holds it right now (before Home has re-read Prefs).
@@ -252,14 +627,25 @@ fun SettingsScreen(onBack: () -> Unit) {
     val holdHome: (Boolean) -> Unit = { holding -> activePreviewTarget = if (holding) SettingsPreviewTarget.HOME else null }
     val holdDrawer: (Boolean) -> Unit = { holding -> activePreviewTarget = if (holding) SettingsPreviewTarget.DRAWER else null }
 
+    val handleSettingsBack: () -> Unit = {
+        when {
+            showFontPicker -> showFontPicker = false
+            selectedGroup != null -> selectedGroup = null
+            else -> onBack()
+        }
+    }
+
+    BackHandler(enabled = selectedGroup != null && !showFontPicker) {
+        selectedGroup = null
+    }
+
     CompositionLocalProvider(LocalSettingsPrefs provides prefs) {
         Box(
             modifier = Modifier
                 .padding(top = LocalFixedStatusBarHeight.current)
                 .navigationBarsPadding()
                 .screenBackSwipe(
-                    // With the picker open, Dismiss (TalkBack) closes the picker, not Settings.
-                    onBack = { if (showFontPicker) showFontPicker = false else onBack() },
+                    onBack = handleSettingsBack,
                     enabled = LocalContentSwipeToBack.current && !showFontPicker
                 )
         ) {
@@ -274,7 +660,13 @@ fun SettingsScreen(onBack: () -> Unit) {
                 contentWindowInsets = WindowInsets(0.dp),
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
             ) { paddingValues ->
-                val search = evaluateSettingsSearch(searchQuery, privateSpaceAvailable)
+                val search = evaluateSettingsSearch(searchQuery, privateSpaceAvailable, privacyUnlocked)
+                val isSearching = searchQuery.isNotBlank()
+                val visibleGroups = when {
+                    isSearching -> search.orderedGroups
+                    selectedGroup != null -> listOf(selectedGroup!!)
+                    else -> emptyList()
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -282,18 +674,25 @@ fun SettingsScreen(onBack: () -> Unit) {
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.sectionSpacing)
                 ) {
-                    SettingsHeader(
-                        onShowCredits = { showDeveloperInfo = true },
-                        onOpenSystemSettings = { context.startSafely(Intent(android.provider.Settings.ACTION_SETTINGS)) }
-                    )
-                    VoidSearchField(
-                        query = searchQuery,
-                        onQueryChange = { searchQuery = it },
-                        hint = stringResource(R.string.settings_search_hint),
-                        leadingIconDescription = stringResource(R.string.search)
-                    )
+                    if (selectedGroup != null && !isSearching) {
+                        SettingsSubpageHeader(
+                            title = settingsGroupTitle(selectedGroup!!),
+                            onBack = { selectedGroup = null }
+                        )
+                    } else {
+                        SettingsHeader(
+                            onShowCredits = { showDeveloperInfo = true },
+                            onOpenSystemSettings = { context.startSafely(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+                        )
+                        VoidSearchField(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            hint = stringResource(R.string.settings_search_hint),
+                            leadingIconDescription = stringResource(R.string.search)
+                        )
+                    }
 
-                    if (search.defaultLauncher) {
+                    if (!isSearching && selectedGroup == null) {
                         SettingsSection(
                             title = null,
                             items = listOf {
@@ -310,325 +709,464 @@ fun SettingsScreen(onBack: () -> Unit) {
                                 )
                             }
                         )
-                    }
-
-                    // ── Appearance ──
-                    if (search.appearance) {
-                        SettingsGroupHeader(stringResource(R.string.settings_group_appearance))
-                        FontStyleSection(appFont = appFont, onOpenFontPicker = { showFontPicker = true })
-                        SettingsSection(
-                            title = stringResource(R.string.settings_section_system_bars),
-                            items = listOf {
-                                SettingToggleItem(
-                                    title = stringResource(R.string.notification_bar),
-                                    subtitle = stringResource(R.string.settings_status_bar_subtitle),
-                                    icon = { Icon(Icons.Default.SpaceBar, contentDescription = null) },
-                                    checked = showStatusBar,
-                                    onCheckedChange = { showStatusBar = it; prefs.showStatusBar = it }
-                                )
-                            }
-                        )
-                        SettingsSection(
-                            title = stringResource(R.string.settings_section_motion),
-                            items = listOf {
-                                SettingChoiceItem(
-                                    title = stringResource(R.string.animation_speed),
-                                    subtitle = stringResource(R.string.animation_speed_subtitle),
-                                    icon = { Icon(Icons.Default.Animation, contentDescription = null) },
-                                    selected = animationSpeed,
-                                    options = listOf(
-                                        Prefs.AnimationSpeed.FAST to stringResource(R.string.animation_speed_fast),
-                                        Prefs.AnimationSpeed.STANDARD to stringResource(R.string.animation_speed_standard),
-                                        Prefs.AnimationSpeed.SLOW to stringResource(R.string.animation_speed_slow)
-                                    ),
-                                    onSelected = { animationSpeed = it; prefs.animationSpeed = it }
-                                )
-                            }
-                        )
-                    }
-
-                    // ── Home screen ──
-                    if (search.homeHeader) {
-                        SettingsGroupHeader(stringResource(R.string.settings_group_home))
-                        HomePreviewCard(state = previewState)
-                    }
-                    if (search.homeLayout) {
-                        HomeLayoutSection(
-                            showClock = showClock,
-                            onShowClockChange = { showClock = it; prefs.showClockWidget = it },
-                            showDate = showDate,
-                            onShowDateChange = { showDate = it; prefs.showDateWidget = it },
-                            showScreenTime = showScreenTime,
-                            onShowScreenTimeChange = { showScreenTime = it; prefs.showScreenTimeWidget = it },
-                            showHomeApps = showHomeApps,
-                            onShowHomeAppsChange = { showHomeApps = it; prefs.showHomeApps = it },
-                            homeSectionOrder = homeSectionOrder,
-                            onHomeSectionOrderChange = { homeSectionOrder = it; prefs.homeSectionOrder = it },
-                            clockSectionWeight = clockSectionWeight,
-                            onClockSectionWeightChange = { clockSectionWeight = it; prefs.clockSectionWeight = it },
-                            homeSidePadding = homeSidePadding,
-                            onHomeSidePaddingChange = { homeSidePadding = it; prefs.homeSidePaddingDp = it },
-                            snackbarHostState = snackbarHostState,
-                            holdHome = holdHome
-                        )
-                    }
-                    if (search.clock) {
-                        val rows: SettingRows = mutableListOf()
-                        rows += {
-                            SettingToggleItem(
-                                title = stringResource(R.string.settings_24_hour),
-                                subtitle = stringResource(R.string.settings_24_hour_subtitle),
-                                icon = { Icon(Icons.Default.AccessTime, contentDescription = null) },
-                                checked = use24HourClock,
-                                onCheckedChange = { use24HourClock = it; prefs.use24HourClock = it }
-                            )
-                        }
-                        rows += {
-                            SettingToggleItem(
-                                title = stringResource(R.string.settings_show_seconds),
-                                subtitle = stringResource(R.string.settings_show_seconds_subtitle),
-                                icon = { Icon(Icons.Default.Timer, contentDescription = null) },
-                                checked = showSeconds,
-                                onCheckedChange = { showSeconds = it; prefs.showClockSeconds = it }
-                            )
-                        }
-                        rows += {
-                            SettingChoiceItem(
-                                title = stringResource(R.string.settings_clock_horizontal),
-                                icon = { Icon(Icons.Default.LinearScale, contentDescription = null) },
-                                selected = clockHorizontalAlignment,
-                                options = horizontalOptions(),
-                                onSelected = { clockHorizontalAlignment = it; prefs.clockAlignment = it }
-                            )
-                        }
-                        rows += {
-                            SettingChoiceItem(
-                                title = stringResource(R.string.settings_clock_vertical),
-                                icon = { Icon(Icons.Default.Transform, contentDescription = null) },
-                                selected = clockVerticalAlignment,
-                                options = verticalOptions(),
-                                onSelected = { clockVerticalAlignment = it; prefs.clockVerticalAlignment = it }
-                            )
-                        }
-                        rows += {
-                            SettingSliderItem(
-                                title = stringResource(R.string.clock_size),
-                                subtitle = stringResource(R.string.settings_clock_size_subtitle),
-                                icon = { Icon(Icons.Default.TextFields, contentDescription = null) },
-                                value = clockSizeScale,
-                                range = HomeStyle.MIN_SIZE_SCALE..HomeStyle.MAX_CLOCK_SIZE_SCALE,
-                                valueText = ::scaleText,
-                                onHoldingChanged = holdHome,
-                                onChanged = { clockSizeScale = it; prefs.clockSizeScale = it }
-                            )
-                        }
-                        rows += {
-                            SettingSliderItem(
-                                title = stringResource(R.string.date_size),
-                                subtitle = stringResource(R.string.settings_date_size_subtitle),
-                                icon = { Icon(Icons.Default.DateRange, contentDescription = null) },
-                                value = dateSizeScale,
-                                range = HomeStyle.MIN_SIZE_SCALE..HomeStyle.MAX_CLOCK_SIZE_SCALE,
-                                valueText = ::scaleText,
-                                onHoldingChanged = holdHome,
-                                onChanged = { dateSizeScale = it; prefs.dateSizeScale = it }
-                            )
-                        }
-                        rows += {
-                            SettingSliderItem(
-                                title = stringResource(R.string.screen_time_size),
-                                subtitle = stringResource(R.string.settings_screen_time_size_subtitle),
-                                icon = { Icon(Icons.Default.QueryStats, contentDescription = null) },
-                                value = screenTimeSizeScale,
-                                range = HomeStyle.MIN_SIZE_SCALE..HomeStyle.MAX_CLOCK_SIZE_SCALE,
-                                valueText = ::scaleText,
-                                onHoldingChanged = holdHome,
-                                onChanged = { screenTimeSizeScale = it; prefs.screenTimeSizeScale = it }
-                            )
-                        }
-                        addTextStyleRows(
-                            rows = rows,
-                            style = TextStyleRows(R.string.settings_clock_weight, R.string.settings_clock_color, R.string.settings_clock_opacity),
-                            fontWeight = clockFontWeight,
-                            color = clockColor,
-                            opacity = clockOpacity,
-                            onFontWeightChange = { clockFontWeight = it; prefs.clockFontWeight = it },
-                            onColorChange = { clockColor = it; prefs.clockColor = it },
-                            onOpacityChange = { clockOpacity = it; prefs.clockOpacity = it },
-                            holdHome = holdHome
-                        )
-                        SettingsSection(stringResource(R.string.settings_section_clock), rows)
-                    }
-                    if (search.homeApps) {
-                        val rows: SettingRows = mutableListOf()
-                        rows += {
-                            SettingCounterItem(
-                                title = stringResource(R.string.settings_max_home_apps),
-                                subtitle = stringResource(R.string.settings_max_home_apps_subtitle),
-                                icon = { Icon(Icons.Default.Apps, contentDescription = null) },
-                                value = maxHomeApps,
-                                range = 1..10,
-                                onChange = { maxHomeApps = it; prefs.maxHomeApps = it }
-                            )
-                        }
-                        rows += {
-                            SettingChoiceItem(
-                                title = stringResource(R.string.settings_apps_horizontal),
-                                icon = { Icon(Icons.Default.LinearScale, contentDescription = null) },
-                                selected = appHorizontalAlignment,
-                                options = horizontalOptions(),
-                                onSelected = { appHorizontalAlignment = it; prefs.homeAlignment = it }
-                            )
-                        }
-                        rows += {
-                            SettingChoiceItem(
-                                title = stringResource(R.string.settings_apps_vertical),
-                                icon = { Icon(Icons.Default.Transform, contentDescription = null) },
-                                selected = appVerticalAlignment,
-                                options = verticalOptions(),
-                                onSelected = { appVerticalAlignment = it; prefs.homeVerticalAlignment = it }
-                            )
-                        }
-                        rows += {
-                            SettingSliderItem(
-                                title = stringResource(R.string.settings_app_spacing),
-                                subtitle = stringResource(R.string.settings_app_spacing_subtitle),
-                                icon = { Icon(Icons.Default.ViewDay, contentDescription = null) },
-                                value = appSpacing,
-                                range = 0f..HomeStyle.MAX_APP_SPACING,
-                                valueText = { "${it.roundToInt()}" },
-                                onHoldingChanged = holdHome,
-                                onChanged = { appSpacing = it; prefs.appSpacingDp = it }
-                            )
-                        }
-                        rows += {
-                            SettingSliderItem(
-                                title = stringResource(R.string.home_text_size),
-                                subtitle = stringResource(R.string.settings_home_text_size_subtitle),
-                                icon = { Icon(Icons.Default.TextFields, contentDescription = null) },
-                                value = homeTextSize,
-                                range = HomeStyle.MIN_SIZE_SCALE..HomeStyle.MAX_APP_SIZE_SCALE,
-                                valueText = ::scaleText,
-                                onHoldingChanged = holdHome,
-                                onChanged = { homeTextSize = it; prefs.homeTextSizeScale = it }
-                            )
-                        }
-                        addTextStyleRows(
-                            rows = rows,
-                            style = TextStyleRows(R.string.settings_apps_weight, R.string.settings_apps_color, R.string.settings_apps_opacity),
-                            fontWeight = homeAppsFontWeight,
-                            color = homeAppsColor,
-                            opacity = homeAppsOpacity,
-                            onFontWeightChange = { homeAppsFontWeight = it; prefs.homeAppsFontWeight = it },
-                            onColorChange = { homeAppsColor = it; prefs.homeAppsColor = it },
-                            onOpacityChange = { homeAppsOpacity = it; prefs.homeAppsOpacity = it },
-                            holdHome = holdHome
-                        )
-                        SettingsSection(stringResource(R.string.settings_section_home_apps), rows)
-                    }
-
-                    // ── App drawer ──
-                    if (search.appDrawer) {
-                        SettingsGroupHeader(stringResource(R.string.settings_group_app_drawer))
-                        SettingsSection(
-                            title = stringResource(R.string.settings_section_app_list),
-                            items = listOf(
-                                {
-                                    SettingToggleItem(
-                                        title = stringResource(R.string.settings_show_alphabet),
-                                        subtitle = stringResource(R.string.settings_show_alphabet_subtitle),
-                                        icon = { Icon(Icons.Default.SortByAlpha, contentDescription = null) },
-                                        checked = showAlphabetCategories,
-                                        onCheckedChange = { showAlphabetCategories = it; prefs.showAlphabetCategories = it }
-                                    )
-                                },
-                                {
-                                    SettingToggleItem(
-                                        title = stringResource(R.string.auto_show_keyboard),
-                                        subtitle = stringResource(R.string.settings_auto_keyboard_subtitle),
-                                        icon = { Icon(Icons.Default.Keyboard, contentDescription = null) },
-                                        checked = autoShowKeyboard,
-                                        onCheckedChange = { autoShowKeyboard = it; prefs.autoShowKeyboard = it }
-                                    )
-                                },
-                                {
-                                    SettingSliderItem(
-                                        title = stringResource(R.string.app_drawer_text_size),
-                                        subtitle = stringResource(R.string.settings_drawer_text_size_subtitle),
-                                        icon = { Icon(Icons.Default.TextFields, contentDescription = null) },
-                                        value = drawerTextSize,
-                                        range = HomeStyle.MIN_SIZE_SCALE..HomeStyle.MAX_APP_SIZE_SCALE,
-                                        valueText = ::scaleText,
-                                        onHoldingChanged = holdDrawer,
-                                        onChanged = { drawerTextSize = it; prefs.appDrawerTextSizeScale = it }
-                                    )
+                        SettingsHubSection(
+                            onOpenGroup = { group ->
+                                if (group == SettingsGroupKey.PRIVACY) {
+                                    when (resolvePrivacySettingsStage(hasPrivacyPin, privacyUnlocked)) {
+                                        PrivacySettingsStage.SETUP -> showSetupPinForPrivacy = true
+                                        PrivacySettingsStage.LOCKED -> showPrivacyPinGate = true
+                                        PrivacySettingsStage.UNLOCKED -> selectedGroup = group
+                                    }
+                                } else {
+                                    selectedGroup = group
                                 }
-                            )
-                        )
-                        PrivateSpaceSection(
-                            privateSpaceEnabled = privateSpaceEnabled,
-                            onPrivateSpaceEnabledChange = { privateSpaceEnabled = it; prefs.privateSpaceEnabled = it },
-                            privateSpacePlacement = privateSpacePlacement,
-                            onPrivateSpacePlacementChange = { privateSpacePlacement = it; prefs.privateSpacePlacement = it },
-                            iconColor = privateSpaceIconColor,
-                            onIconColorChange = { privateSpaceIconColor = it; prefs.privateSpaceIconColor = it },
-                            isPrivateSpaceConfigured = isPrivateSpaceConfigured,
-                            privateSpaceAvailable = privateSpaceAvailable,
-                            snackbarHostState = snackbarHostState
+                            }
                         )
                     }
 
-                    // ── Gestures ──
-                    if (search.gestures) {
-                        SettingsGroupHeader(stringResource(R.string.gestures))
-                        GesturesSection(
-                            enableGestures = enableGestures,
-                            onEnableGesturesChange = { enableGestures = it; prefs.enableGestures = it },
-                            enableSwipeDownNotifications = enableSwipeDownNotifications,
-                            onEnableSwipeDownNotificationsChange = {
-                                enableSwipeDownNotifications = it
-                                prefs.enableSwipeDownNotifications = it
-                            },
-                            panels = EnabledPanels(enableSummary, enableWidgets, enableNotes),
-                            left = SwipeSide(leftSwipeAction, leftSwipeApp),
-                            onLeftSwipeActionChange = {
-                                leftSwipeAction = it
-                                prefs.leftSwipeAction = it
-                                if (it == SwipeAction.APP) showAppPicker = "left"
-                            },
-                            right = SwipeSide(rightSwipeAction, rightSwipeApp),
-                            onRightSwipeActionChange = {
-                                rightSwipeAction = it
-                                prefs.rightSwipeAction = it
-                                if (it == SwipeAction.APP) showAppPicker = "right"
-                            },
-                            contentSwipeToBack = contentSwipeToBack,
-                            onContentSwipeToBackChange = { contentSwipeToBack = it; prefs.contentSwipeToBack = it },
-                            snackbarHostState = snackbarHostState
-                        )
+                    visibleGroups.forEach { group ->
+                        when (group) {
+                            SettingsGroupKey.DEFAULT_LAUNCHER -> {
+                                SettingsSection(
+                                    title = null,
+                                    items = listOf {
+                                        SettingActionItem(
+                                            title = stringResource(R.string.change_default_launcher),
+                                            subtitle = stringResource(R.string.manage_default_home_settings),
+                                            icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                                            onClick = {
+                                                context.startSafely(
+                                                    Intent(android.provider.Settings.ACTION_HOME_SETTINGS),
+                                                    fallback = Intent(android.provider.Settings.ACTION_SETTINGS)
+                                                )
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+
+                            // ── Appearance ──
+                            SettingsGroupKey.APPEARANCE -> {
+                                if (isSearching) SettingsGroupHeader(stringResource(R.string.settings_group_appearance))
+                                FontStyleSection(appFont = appFont, onOpenFontPicker = { showFontPicker = true })
+                                SettingsSection(
+                                    title = stringResource(R.string.settings_section_system_bars),
+                                    items = listOf {
+                                        SettingToggleItem(
+                                            title = stringResource(R.string.notification_bar),
+                                            subtitle = stringResource(R.string.settings_status_bar_subtitle),
+                                            icon = { Icon(Icons.Default.SpaceBar, contentDescription = null) },
+                                            checked = showStatusBar,
+                                            onCheckedChange = { showStatusBar = it; prefs.showStatusBar = it }
+                                        )
+                                    }
+                                )
+                                SettingsSection(
+                                    title = stringResource(R.string.settings_section_motion),
+                                    items = listOf {
+                                        SettingChoiceItem(
+                                            title = stringResource(R.string.animation_speed),
+                                            subtitle = stringResource(R.string.animation_speed_subtitle),
+                                            icon = { Icon(Icons.Default.Animation, contentDescription = null) },
+                                            selected = animationSpeed,
+                                            options = listOf(
+                                                Prefs.AnimationSpeed.FAST to stringResource(R.string.animation_speed_fast),
+                                                Prefs.AnimationSpeed.STANDARD to stringResource(R.string.animation_speed_standard),
+                                                Prefs.AnimationSpeed.SLOW to stringResource(R.string.animation_speed_slow)
+                                            ),
+                                            onSelected = { animationSpeed = it; prefs.animationSpeed = it }
+                                        )
+                                    }
+                                )
+                            }
+
+                            // ── Home screen ──
+                            SettingsGroupKey.HOME -> {
+                                if (isSearching) SettingsGroupHeader(stringResource(R.string.settings_group_home))
+                                HomePreviewCard(state = previewState)
+                                search.orderedHomeSubsections.forEach { subsection ->
+                                    when (subsection) {
+                                        HomeSubsectionKey.LAYOUT -> {
+                                            HomeLayoutSection(
+                                                showClock = showClock,
+                                                onShowClockChange = { showClock = it; prefs.showClockWidget = it },
+                                                showDate = showDate,
+                                                onShowDateChange = { showDate = it; prefs.showDateWidget = it },
+                                                showScreenTime = showScreenTime,
+                                                onShowScreenTimeChange = { showScreenTime = it; prefs.showScreenTimeWidget = it },
+                                                showHomeApps = showHomeApps,
+                                                onShowHomeAppsChange = { showHomeApps = it; prefs.showHomeApps = it },
+                                                homeSectionOrder = homeSectionOrder,
+                                                onHomeSectionOrderChange = { homeSectionOrder = it; prefs.homeSectionOrder = it },
+                                                clockSectionWeight = clockSectionWeight,
+                                                onClockSectionWeightChange = { clockSectionWeight = it; prefs.clockSectionWeight = it },
+                                                homeSidePadding = homeSidePadding,
+                                                onHomeSidePaddingChange = { homeSidePadding = it; prefs.homeSidePaddingDp = it },
+                                                snackbarHostState = snackbarHostState,
+                                                holdHome = holdHome
+                                            )
+                                        }
+                                        HomeSubsectionKey.CLOCK -> {
+                                            val rows: SettingRows = mutableListOf()
+                                            rows += {
+                                                SettingToggleItem(
+                                                    title = stringResource(R.string.settings_24_hour),
+                                                    subtitle = stringResource(R.string.settings_24_hour_subtitle),
+                                                    icon = { Icon(Icons.Default.AccessTime, contentDescription = null) },
+                                                    checked = use24HourClock,
+                                                    onCheckedChange = { use24HourClock = it; prefs.use24HourClock = it }
+                                                )
+                                            }
+                                            rows += {
+                                                SettingToggleItem(
+                                                    title = stringResource(R.string.settings_show_seconds),
+                                                    subtitle = stringResource(R.string.settings_show_seconds_subtitle),
+                                                    icon = { Icon(Icons.Default.Timer, contentDescription = null) },
+                                                    checked = showSeconds,
+                                                    onCheckedChange = { showSeconds = it; prefs.showClockSeconds = it }
+                                                )
+                                            }
+                                            rows += {
+                                                SettingChoiceItem(
+                                                    title = stringResource(R.string.settings_clock_horizontal),
+                                                    icon = { Icon(Icons.Default.LinearScale, contentDescription = null) },
+                                                    selected = clockHorizontalAlignment,
+                                                    options = horizontalOptions(),
+                                                    onSelected = { clockHorizontalAlignment = it; prefs.clockAlignment = it }
+                                                )
+                                            }
+                                            rows += {
+                                                SettingChoiceItem(
+                                                    title = stringResource(R.string.settings_clock_vertical),
+                                                    icon = { Icon(Icons.Default.Transform, contentDescription = null) },
+                                                    selected = clockVerticalAlignment,
+                                                    options = verticalOptions(),
+                                                    onSelected = { clockVerticalAlignment = it; prefs.clockVerticalAlignment = it }
+                                                )
+                                            }
+                                            rows += {
+                                                SettingSliderItem(
+                                                    title = stringResource(R.string.clock_size),
+                                                    subtitle = stringResource(R.string.settings_clock_size_subtitle),
+                                                    icon = { Icon(Icons.Default.TextFields, contentDescription = null) },
+                                                    value = clockSizeScale,
+                                                    range = HomeStyle.MIN_SIZE_SCALE..HomeStyle.MAX_CLOCK_SIZE_SCALE,
+                                                    valueText = ::scaleText,
+                                                    onHoldingChanged = holdHome,
+                                                    onChanged = { clockSizeScale = it; prefs.clockSizeScale = it }
+                                                )
+                                            }
+                                            rows += {
+                                                SettingSliderItem(
+                                                    title = stringResource(R.string.date_size),
+                                                    subtitle = stringResource(R.string.settings_date_size_subtitle),
+                                                    icon = { Icon(Icons.Default.DateRange, contentDescription = null) },
+                                                    value = dateSizeScale,
+                                                    range = HomeStyle.MIN_SIZE_SCALE..HomeStyle.MAX_CLOCK_SIZE_SCALE,
+                                                    valueText = ::scaleText,
+                                                    onHoldingChanged = holdHome,
+                                                    onChanged = { dateSizeScale = it; prefs.dateSizeScale = it }
+                                                )
+                                            }
+                                            rows += {
+                                                SettingSliderItem(
+                                                    title = stringResource(R.string.screen_time_size),
+                                                    subtitle = stringResource(R.string.settings_screen_time_size_subtitle),
+                                                    icon = { Icon(Icons.Default.QueryStats, contentDescription = null) },
+                                                    value = screenTimeSizeScale,
+                                                    range = HomeStyle.MIN_SIZE_SCALE..HomeStyle.MAX_CLOCK_SIZE_SCALE,
+                                                    valueText = ::scaleText,
+                                                    onHoldingChanged = holdHome,
+                                                    onChanged = { screenTimeSizeScale = it; prefs.screenTimeSizeScale = it }
+                                                )
+                                            }
+                                            addTextStyleRows(
+                                                rows = rows,
+                                                style = TextStyleRows(R.string.settings_clock_weight, R.string.settings_clock_color, R.string.settings_clock_opacity),
+                                                fontWeight = clockFontWeight,
+                                                color = clockColor,
+                                                opacity = clockOpacity,
+                                                onFontWeightChange = { clockFontWeight = it; prefs.clockFontWeight = it },
+                                                onColorChange = { clockColor = it; prefs.clockColor = it },
+                                                onOpacityChange = { clockOpacity = it; prefs.clockOpacity = it },
+                                                holdHome = holdHome
+                                            )
+                                            SettingsSection(stringResource(R.string.settings_section_clock), rows)
+                                        }
+                                        HomeSubsectionKey.HOME_APPS -> {
+                                            val rows: SettingRows = mutableListOf()
+                                            rows += {
+                                                SettingCounterItem(
+                                                    title = stringResource(R.string.settings_max_home_apps),
+                                                    subtitle = stringResource(R.string.settings_max_home_apps_subtitle),
+                                                    icon = { Icon(Icons.Default.Apps, contentDescription = null) },
+                                                    value = maxHomeApps,
+                                                    range = 1..10,
+                                                    onChange = { maxHomeApps = it; prefs.maxHomeApps = it }
+                                                )
+                                            }
+                                            rows += {
+                                                SettingChoiceItem(
+                                                    title = stringResource(R.string.settings_apps_horizontal),
+                                                    icon = { Icon(Icons.Default.LinearScale, contentDescription = null) },
+                                                    selected = appHorizontalAlignment,
+                                                    options = horizontalOptions(),
+                                                    onSelected = { appHorizontalAlignment = it; prefs.homeAlignment = it }
+                                                )
+                                            }
+                                            rows += {
+                                                SettingChoiceItem(
+                                                    title = stringResource(R.string.settings_apps_vertical),
+                                                    icon = { Icon(Icons.Default.Transform, contentDescription = null) },
+                                                    selected = appVerticalAlignment,
+                                                    options = verticalOptions(),
+                                                    onSelected = { appVerticalAlignment = it; prefs.homeVerticalAlignment = it }
+                                                )
+                                            }
+                                            rows += {
+                                                SettingSliderItem(
+                                                    title = stringResource(R.string.settings_app_spacing),
+                                                    subtitle = stringResource(R.string.settings_app_spacing_subtitle),
+                                                    icon = { Icon(Icons.Default.ViewDay, contentDescription = null) },
+                                                    value = appSpacing,
+                                                    range = 0f..HomeStyle.MAX_APP_SPACING,
+                                                    valueText = { "${it.roundToInt()}" },
+                                                    onHoldingChanged = holdHome,
+                                                    onChanged = { appSpacing = it; prefs.appSpacingDp = it }
+                                                )
+                                            }
+                                            rows += {
+                                                SettingSliderItem(
+                                                    title = stringResource(R.string.home_text_size),
+                                                    subtitle = stringResource(R.string.settings_home_text_size_subtitle),
+                                                    icon = { Icon(Icons.Default.TextFields, contentDescription = null) },
+                                                    value = homeTextSize,
+                                                    range = HomeStyle.MIN_SIZE_SCALE..HomeStyle.MAX_APP_SIZE_SCALE,
+                                                    valueText = ::scaleText,
+                                                    onHoldingChanged = holdHome,
+                                                    onChanged = { homeTextSize = it; prefs.homeTextSizeScale = it }
+                                                )
+                                            }
+                                            addTextStyleRows(
+                                                rows = rows,
+                                                style = TextStyleRows(R.string.settings_apps_weight, R.string.settings_apps_color, R.string.settings_apps_opacity),
+                                                fontWeight = homeAppsFontWeight,
+                                                color = homeAppsColor,
+                                                opacity = homeAppsOpacity,
+                                                onFontWeightChange = { homeAppsFontWeight = it; prefs.homeAppsFontWeight = it },
+                                                onColorChange = { homeAppsColor = it; prefs.homeAppsColor = it },
+                                                onOpacityChange = { homeAppsOpacity = it; prefs.homeAppsOpacity = it },
+                                                holdHome = holdHome
+                                            )
+                                            SettingsSection(stringResource(R.string.settings_section_home_apps), rows)
+                                        }
+                                    }
+                                }
+                            }
+
+                            // ── App drawer ──
+                            SettingsGroupKey.APP_DRAWER -> {
+                                if (isSearching) SettingsGroupHeader(stringResource(R.string.settings_group_app_drawer))
+                                SettingsSection(
+                                    title = stringResource(R.string.settings_section_app_list),
+                                    items = listOf(
+                                        {
+                                            SettingToggleItem(
+                                                title = stringResource(R.string.settings_show_alphabet),
+                                                subtitle = stringResource(R.string.settings_show_alphabet_subtitle),
+                                                icon = { Icon(Icons.Default.SortByAlpha, contentDescription = null) },
+                                                checked = showAlphabetCategories,
+                                                onCheckedChange = { showAlphabetCategories = it; prefs.showAlphabetCategories = it }
+                                            )
+                                        },
+                                        {
+                                            SettingToggleItem(
+                                                title = stringResource(R.string.auto_show_keyboard),
+                                                subtitle = stringResource(R.string.settings_auto_keyboard_subtitle),
+                                                icon = { Icon(Icons.Default.Keyboard, contentDescription = null) },
+                                                checked = autoShowKeyboard,
+                                                onCheckedChange = { autoShowKeyboard = it; prefs.autoShowKeyboard = it }
+                                            )
+                                        },
+                                        {
+                                            SettingSliderItem(
+                                                title = stringResource(R.string.app_drawer_text_size),
+                                                subtitle = stringResource(R.string.settings_drawer_text_size_subtitle),
+                                                icon = { Icon(Icons.Default.TextFields, contentDescription = null) },
+                                                value = drawerTextSize,
+                                                range = HomeStyle.MIN_SIZE_SCALE..HomeStyle.MAX_APP_SIZE_SCALE,
+                                                valueText = ::scaleText,
+                                                onHoldingChanged = holdDrawer,
+                                                onChanged = { drawerTextSize = it; prefs.appDrawerTextSizeScale = it }
+                                            )
+                                        }
+                                    )
+                                )
+                                PrivateSpaceSection(
+                                    privateSpaceEnabled = privateSpaceEnabled,
+                                    onPrivateSpaceEnabledChange = { privateSpaceEnabled = it; prefs.privateSpaceEnabled = it },
+                                    privateSpacePlacement = privateSpacePlacement,
+                                    onPrivateSpacePlacementChange = { privateSpacePlacement = it; prefs.privateSpacePlacement = it },
+                                    iconColor = privateSpaceIconColor,
+                                    onIconColorChange = { privateSpaceIconColor = it; prefs.privateSpaceIconColor = it },
+                                    isPrivateSpaceConfigured = isPrivateSpaceConfigured,
+                                    privateSpaceAvailable = privateSpaceAvailable,
+                                    snackbarHostState = snackbarHostState
+                                )
+                            }
+
+                            // ── Gestures ──
+                            SettingsGroupKey.GESTURES -> {
+                                if (isSearching) SettingsGroupHeader(stringResource(R.string.gestures))
+                                GesturesSection(
+                                    enableGestures = enableGestures,
+                                    onEnableGesturesChange = { enableGestures = it; prefs.enableGestures = it },
+                                    enableSwipeDownNotifications = enableSwipeDownNotifications,
+                                    onEnableSwipeDownNotificationsChange = {
+                                        enableSwipeDownNotifications = it
+                                        prefs.enableSwipeDownNotifications = it
+                                    },
+                                    doubleTapToLock = doubleTapToLock,
+                                    onDoubleTapToLockChange = { enabled ->
+                                        doubleTapToLock = enabled
+                                        prefs.doubleTapToLockEnabled = enabled
+                                        if (enabled) {
+                                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P &&
+                                                !ScreenLockHelper.isAccessibilityLockEnabled(context)
+                                            ) {
+                                                context.startSafely(ScreenLockHelper.accessibilitySettingsIntent())
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar(resources.getString(R.string.lock_needs_accessibility))
+                                                }
+                                            } else if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P &&
+                                                !ScreenLockHelper.isDeviceAdminActive(context)
+                                            ) {
+                                                context.startSafely(ScreenLockHelper.deviceAdminSettingsIntent(context))
+                                                coroutineScope.launch {
+                                                    snackbarHostState.showSnackbar(resources.getString(R.string.lock_needs_device_admin))
+                                                }
+                                            }
+                                        }
+                                    },
+                                    panels = EnabledPanels(enableSummary, enableWidgets, enableNotes),
+                                    left = SwipeSide(leftSwipeAction, leftSwipeApp),
+                                    onLeftSwipeActionChange = {
+                                        leftSwipeAction = it
+                                        prefs.leftSwipeAction = it
+                                        if (it == SwipeAction.APP) showAppPicker = "left"
+                                    },
+                                    right = SwipeSide(rightSwipeAction, rightSwipeApp),
+                                    onRightSwipeActionChange = {
+                                        rightSwipeAction = it
+                                        prefs.rightSwipeAction = it
+                                        if (it == SwipeAction.APP) showAppPicker = "right"
+                                    },
+                                    contentSwipeToBack = contentSwipeToBack,
+                                    onContentSwipeToBackChange = { contentSwipeToBack = it; prefs.contentSwipeToBack = it },
+                                    snackbarHostState = snackbarHostState
+                                )
+                            }
+
+                            // ── Features & Focus Mode ──
+                            SettingsGroupKey.FEATURES -> {
+                                if (isSearching) SettingsGroupHeader(stringResource(R.string.settings_group_features))
+                                FeaturesSection(
+                                    panels = EnabledPanels(enableSummary, enableWidgets, enableNotes),
+                                    onEnableSummaryChange = { enableSummary = it; prefs.enableNotificationSummary = it },
+                                    onEnableWidgetsChange = { enableWidgets = it; prefs.enableWidgets = it },
+                                    onEnableNotesChange = { enableNotes = it; prefs.enableNotes = it },
+                                    notesTitleAlignment = notesTitleAlignment,
+                                    onNotesTitleAlignmentChange = { notesTitleAlignment = it; prefs.notesTitleAlignment = it },
+                                    focusModeEnabled = focusModeEnabled,
+                                    onRequestEnableFocusMode = { showFocusEnableGuide = true },
+                                    onDisableFocusMode = {
+                                        focusModeEnabled = false
+                                        prefs.focusModeEnabled = false
+                                    },
+                                    snackbarHostState = snackbarHostState
+                                )
+                            }
+
+                            // ── Privacy & hidden apps ──
+                            SettingsGroupKey.PRIVACY -> {
+                                if (isSearching) SettingsGroupHeader(stringResource(R.string.settings_group_privacy))
+                                when (resolvePrivacySettingsStage(hasPrivacyPin, privacyUnlocked)) {
+                                    PrivacySettingsStage.SETUP -> {
+                                        SettingsSection(
+                                            title = null,
+                                            items = listOf {
+                                                SettingActionItem(
+                                                    title = stringResource(R.string.hidden_pin_create_title),
+                                                    subtitle = stringResource(R.string.settings_hidden_apps_subtitle),
+                                                    icon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                                                    onClick = { showSetupPinForPrivacy = true }
+                                                )
+                                            }
+                                        )
+                                    }
+                                    PrivacySettingsStage.LOCKED -> {
+                                        SettingsSection(
+                                            title = null,
+                                            items = listOf {
+                                                SettingActionItem(
+                                                    title = stringResource(R.string.hidden_pin_verify_title),
+                                                    subtitle = stringResource(R.string.settings_hidden_apps_subtitle),
+                                                    icon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                                                    onClick = { showPrivacyPinGate = true }
+                                                )
+                                            }
+                                        )
+                                    }
+                                    PrivacySettingsStage.UNLOCKED -> {
+                                        HiddenAppsSection(
+                                            hiddenApps = hiddenAppsList,
+                                            hasPin = hasPrivacyPin,
+                                            onUnhide = { app ->
+                                                prefs.unhideApp(app.appPackage, app.user.toString())
+                                                refreshHiddenApps()
+                                                coroutineScope.launch {
+                                                    AppCacheManager.syncCache(context)
+                                                    snackbarHostState.showSnackbar(
+                                                        resources.getString(R.string.app_unhidden_toast, app.appLabel)
+                                                    )
+                                                }
+                                            },
+                                            onChangePin = { showVerifyCurrentPinForChange = true },
+                                            onResetCredentials = {
+                                                if (prefs.hasSecurityQuestions) {
+                                                    startSecurityQuestionReset()
+                                                } else {
+                                                    showVerifyCurrentPinForReset = true
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            // ── Backup & restore ──
+                            SettingsGroupKey.BACKUP -> {
+                                if (isSearching) SettingsGroupHeader(stringResource(R.string.settings_group_backup))
+                                BackupRestoreSection(
+                                    onExportClick = {
+                                        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                        exportLauncher.launch("void-launcher-config-$stamp.json")
+                                    },
+                                    onImportClick = {
+                                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                    }
+                                )
+                            }
+
+                            // ── Permissions ──
+                            SettingsGroupKey.PERMISSIONS -> {
+                                if (isSearching) SettingsGroupHeader(stringResource(R.string.permissions))
+                                PermissionsSection()
+                            }
+                        }
                     }
 
-                    // ── Features ──
-                    if (search.features) {
-                        SettingsGroupHeader(stringResource(R.string.settings_group_features))
-                        FeaturesSection(
-                            panels = EnabledPanels(enableSummary, enableWidgets, enableNotes),
-                            onEnableSummaryChange = { enableSummary = it; prefs.enableNotificationSummary = it },
-                            onEnableWidgetsChange = { enableWidgets = it; prefs.enableWidgets = it },
-                            onEnableNotesChange = { enableNotes = it; prefs.enableNotes = it },
-                            notesTitleAlignment = notesTitleAlignment,
-                            onNotesTitleAlignmentChange = { notesTitleAlignment = it; prefs.notesTitleAlignment = it },
-                            snackbarHostState = snackbarHostState
-                        )
-                    }
-
-                    // ── Permissions ──
-                    if (search.permissions) {
-                        SettingsGroupHeader(stringResource(R.string.permissions))
-                        PermissionsSection()
-                    }
-
-                    if (!search.anyVisible) {
+                    if (isSearching && !search.anyVisible) {
                         Text(
                             text = stringResource(R.string.settings_no_matches),
                             style = MaterialTheme.typography.bodyMedium,
@@ -701,25 +1239,150 @@ private fun Context.startSafely(intent: Intent, fallback: Intent? = null) {
     }
 }
 
-private data class SettingsSearchFlags(
-    val defaultLauncher: Boolean,
-    val appearance: Boolean,
-    val homeLayout: Boolean,
-    val clock: Boolean,
-    val homeApps: Boolean,
-    val appDrawer: Boolean,
-    val gestures: Boolean,
-    val features: Boolean,
-    val permissions: Boolean
-) {
-    val homeHeader: Boolean get() = homeLayout || clock || homeApps
-    val anyVisible: Boolean
-        get() = defaultLauncher || appearance || homeHeader || appDrawer || gestures || features || permissions
+internal enum class SettingsGroupKey {
+    DEFAULT_LAUNCHER,
+    APPEARANCE,
+    HOME,
+    APP_DRAWER,
+    GESTURES,
+    FEATURES,
+    PRIVACY,
+    BACKUP,
+    PERMISSIONS,
 }
 
+internal enum class HomeSubsectionKey {
+    LAYOUT,
+    CLOCK,
+    HOME_APPS,
+}
+
+internal data class SettingsSearchEntry(
+    val group: SettingsGroupKey,
+    val primaries: List<String>,
+    val related: List<String>,
+    val homeSubsection: HomeSubsectionKey? = null,
+)
+
+internal data class SettingsSearchFlags(
+    val orderedGroups: List<SettingsGroupKey>,
+    val orderedHomeSubsections: List<HomeSubsectionKey>,
+) {
+    val anyVisible: Boolean get() = orderedGroups.isNotEmpty()
+}
+
+internal fun rankSettingsSearch(
+    query: String,
+    entries: List<SettingsSearchEntry>,
+): SettingsSearchFlags {
+    if (query.isBlank()) {
+        return SettingsSearchFlags(
+            orderedGroups = SettingsGroupKey.entries,
+            orderedHomeSubsections = HomeSubsectionKey.entries,
+        )
+    }
+    val scoredHome = mutableListOf<Triple<HomeSubsectionKey, Int, SearchRanker.MatchRank>>()
+    val bestGroupRank = LinkedHashMap<SettingsGroupKey, Pair<Int, SearchRanker.MatchRank>>()
+    entries.forEachIndexed { index, entry ->
+        val match = SearchRanker.rank(query, entry.primaries, entry.related) ?: return@forEachIndexed
+        if (entry.homeSubsection != null) {
+            scoredHome += Triple(entry.homeSubsection, index, match)
+        }
+        val existing = bestGroupRank[entry.group]
+        if (existing == null || match < existing.second) {
+            bestGroupRank[entry.group] = (existing?.first ?: index) to match
+        }
+    }
+    val orderedGroups = bestGroupRank.entries
+        .sortedWith(
+            compareBy<Map.Entry<SettingsGroupKey, Pair<Int, SearchRanker.MatchRank>>> { it.value.second }
+                .thenBy { it.value.first }
+        )
+        .map { it.key }
+    val orderedHome = scoredHome
+        .sortedWith(compareBy<Triple<HomeSubsectionKey, Int, SearchRanker.MatchRank>> { it.third }.thenBy { it.second })
+        .map { it.first }
+    return SettingsSearchFlags(
+        orderedGroups = orderedGroups,
+        orderedHomeSubsections = orderedHome,
+    )
+}
+
+internal enum class PrivacySettingsStage {
+    SETUP,
+    LOCKED,
+    UNLOCKED,
+}
+
+internal fun resolvePrivacySettingsStage(
+    hasHiddenAppsPin: Boolean,
+    privacyUnlocked: Boolean,
+): PrivacySettingsStage = when {
+    !hasHiddenAppsPin -> PrivacySettingsStage.SETUP
+    !privacyUnlocked -> PrivacySettingsStage.LOCKED
+    else -> PrivacySettingsStage.UNLOCKED
+}
+
+internal fun shouldAutoLockPrivacy(
+    privacyUnlocked: Boolean,
+    selectedGroup: SettingsGroupKey?,
+    searchQuery: String,
+): Boolean {
+    if (!privacyUnlocked) return false
+    if (selectedGroup != SettingsGroupKey.PRIVACY) return true
+    return searchQuery.isNotBlank()
+}
+
+internal fun shouldShowForgotPinOnPrivacyGate(hasSecurityQuestions: Boolean): Boolean =
+    hasSecurityQuestions
+
+internal fun filterPrivacySearchTerms(
+    privacyUnlocked: Boolean,
+    baseTerms: List<String>,
+    unlockedOnlyTerms: List<String>,
+): List<String> = if (privacyUnlocked) baseTerms + unlockedOnlyTerms else baseTerms
+
+internal data class PickerCandidate(
+    val appLabel: String,
+    val appPackage: String,
+    val userString: String,
+    val isShortcut: Boolean,
+)
+
+internal fun filterPickerCandidates(
+    candidates: List<PickerCandidate>,
+    hiddenKeys: Set<String>,
+): List<Pair<String, String>> = candidates
+    .asSequence()
+    .filterNot { it.isShortcut }
+    .filterNot { HiddenAppsHelper.isHidden(it.appPackage, it.userString, hiddenKeys) }
+    .map { it.appLabel to it.appPackage }
+    .distinctBy { it.second }
+    .sortedBy { it.first.lowercase(Locale.getDefault()) }
+    .toList()
+
+internal fun filterPickerApps(
+    apps: List<AppModel>,
+    hiddenKeys: Set<String>,
+): List<Pair<String, String>> = filterPickerCandidates(
+    candidates = apps.map { app ->
+        PickerCandidate(
+            appLabel = app.appLabel,
+            appPackage = app.appPackage,
+            userString = app.user.toString(),
+            isShortcut = app is AppModel.PinnedShortcut,
+        )
+    },
+    hiddenKeys = hiddenKeys,
+)
+
 @Composable
-private fun evaluateSettingsSearch(query: String, privateSpaceAvailable: Boolean): SettingsSearchFlags {
-    fun group(title: String, terms: List<String>): Boolean = matchesSettingsQuery(query, listOf(title) + terms)
+private fun evaluateSettingsSearch(
+    query: String,
+    privateSpaceAvailable: Boolean,
+    privacyUnlocked: Boolean,
+): SettingsSearchFlags {
+    val appearanceTitle = stringResource(R.string.settings_group_appearance)
     val appearanceTerms = listOf(
         stringResource(R.string.settings_section_font_style),
         stringResource(R.string.settings_launcher_font),
@@ -732,8 +1395,10 @@ private fun evaluateSettingsSearch(query: String, privateSpaceAvailable: Boolean
         stringResource(R.string.animation_speed),
         stringResource(R.string.animation_speed_subtitle)
     ) + FontCatalog.searchTerms
+    val homeTitle = stringResource(R.string.settings_group_home)
+    val homeLayoutTitle = stringResource(R.string.settings_section_home_layout)
     val homeLayoutTerms = listOf(
-        stringResource(R.string.settings_section_home_layout),
+        homeTitle,
         stringResource(R.string.settings_show_clock),
         stringResource(R.string.show_date_time),
         stringResource(R.string.screen_time),
@@ -744,8 +1409,9 @@ private fun evaluateSettingsSearch(query: String, privateSpaceAvailable: Boolean
         stringResource(R.string.clock_section_weight),
         stringResource(R.string.settings_side_padding)
     )
+    val clockTitle = stringResource(R.string.settings_section_clock)
     val clockTerms = listOf(
-        stringResource(R.string.settings_section_clock),
+        homeTitle,
         stringResource(R.string.settings_24_hour),
         stringResource(R.string.settings_show_seconds),
         stringResource(R.string.settings_clock_horizontal),
@@ -757,8 +1423,9 @@ private fun evaluateSettingsSearch(query: String, privateSpaceAvailable: Boolean
         stringResource(R.string.settings_clock_color),
         stringResource(R.string.settings_clock_opacity)
     )
+    val homeAppsTitle = stringResource(R.string.settings_section_home_apps)
     val homeAppsTerms = listOf(
-        stringResource(R.string.settings_section_home_apps),
+        homeTitle,
         stringResource(R.string.settings_max_home_apps),
         stringResource(R.string.settings_apps_horizontal),
         stringResource(R.string.settings_apps_vertical),
@@ -768,6 +1435,7 @@ private fun evaluateSettingsSearch(query: String, privateSpaceAvailable: Boolean
         stringResource(R.string.settings_apps_color),
         stringResource(R.string.settings_apps_opacity)
     )
+    val appDrawerTitle = stringResource(R.string.settings_group_app_drawer)
     val appDrawerTerms = buildList {
         add(stringResource(R.string.settings_section_app_list))
         add(stringResource(R.string.settings_show_alphabet))
@@ -782,6 +1450,7 @@ private fun evaluateSettingsSearch(query: String, privateSpaceAvailable: Boolean
             add(stringResource(R.string.private_space_placement_search_bar))
         }
     }
+    val gesturesTitle = stringResource(R.string.gestures)
     val gesturesTerms = listOf(
         stringResource(R.string.settings_enable_gestures),
         stringResource(R.string.left_swipe_action),
@@ -792,14 +1461,41 @@ private fun evaluateSettingsSearch(query: String, privateSpaceAvailable: Boolean
         stringResource(R.string.swipe_action_widgets),
         stringResource(R.string.swipe_action_notes),
         stringResource(R.string.swipe_action_system_notifications),
-        stringResource(R.string.swipe_action_open_app)
+        stringResource(R.string.swipe_action_open_app),
+        stringResource(R.string.settings_double_tap_lock),
+        stringResource(R.string.settings_double_tap_lock_subtitle),
     )
+    val featuresTitle = stringResource(R.string.settings_group_features)
     val featuresTerms = listOf(
         stringResource(R.string.swipe_action_notification_summary),
         stringResource(R.string.swipe_action_widgets),
         stringResource(R.string.swipe_action_notes),
-        stringResource(R.string.settings_notes_title_alignment)
+        stringResource(R.string.settings_notes_title_alignment),
+        stringResource(R.string.settings_group_focus),
+        stringResource(R.string.settings_focus_mode),
+        stringResource(R.string.settings_focus_mode_subtitle),
     )
+    val privacyTitle = stringResource(R.string.settings_group_privacy)
+    val privacyTerms = filterPrivacySearchTerms(
+        privacyUnlocked = privacyUnlocked,
+        baseTerms = listOf(
+            stringResource(R.string.hidden_apps),
+            stringResource(R.string.settings_hidden_apps_subtitle),
+        ),
+        unlockedOnlyTerms = listOf(
+            stringResource(R.string.settings_hidden_apps_change_pin),
+            stringResource(R.string.settings_hidden_apps_reset),
+        ),
+    )
+    val backupTitle = stringResource(R.string.settings_group_backup)
+    val backupTerms = listOf(
+        stringResource(R.string.settings_export_config),
+        stringResource(R.string.settings_export_config_subtitle),
+        stringResource(R.string.settings_import_config),
+        stringResource(R.string.settings_import_config_subtitle),
+        stringResource(R.string.settings_backup_search_terms),
+    )
+    val permissionsTitle = stringResource(R.string.permissions)
     val permissionsTerms = listOf(
         stringResource(R.string.permissions_intro),
         stringResource(R.string.perm_notification_listener),
@@ -810,27 +1506,71 @@ private fun evaluateSettingsSearch(query: String, privateSpaceAvailable: Boolean
         stringResource(R.string.perm_widgets),
         stringResource(R.string.perm_private_space)
     )
-    val homeTitle = stringResource(R.string.settings_group_home)
-    return SettingsSearchFlags(
-        defaultLauncher = matchesSettingsQuery(
-            query,
-            listOf(stringResource(R.string.change_default_launcher), stringResource(R.string.manage_default_home_settings))
+    val defaultLauncherTitle = stringResource(R.string.change_default_launcher)
+    val defaultLauncherSubtitle = stringResource(R.string.manage_default_home_settings)
+    return rankSettingsSearch(
+        query = query,
+        entries = listOf(
+            SettingsSearchEntry(
+                group = SettingsGroupKey.DEFAULT_LAUNCHER,
+                primaries = listOf(defaultLauncherTitle),
+                related = listOf(defaultLauncherSubtitle),
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.APPEARANCE,
+                primaries = listOf(appearanceTitle),
+                related = appearanceTerms,
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.HOME,
+                primaries = listOf(homeLayoutTitle),
+                related = homeLayoutTerms,
+                homeSubsection = HomeSubsectionKey.LAYOUT,
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.HOME,
+                primaries = listOf(clockTitle),
+                related = clockTerms,
+                homeSubsection = HomeSubsectionKey.CLOCK,
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.HOME,
+                primaries = listOf(homeAppsTitle),
+                related = homeAppsTerms,
+                homeSubsection = HomeSubsectionKey.HOME_APPS,
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.APP_DRAWER,
+                primaries = listOf(appDrawerTitle),
+                related = appDrawerTerms,
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.GESTURES,
+                primaries = listOf(gesturesTitle),
+                related = gesturesTerms,
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.FEATURES,
+                primaries = listOf(featuresTitle),
+                related = featuresTerms,
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.PRIVACY,
+                primaries = listOf(privacyTitle),
+                related = privacyTerms,
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.BACKUP,
+                primaries = listOf(backupTitle),
+                related = backupTerms,
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.PERMISSIONS,
+                primaries = listOf(permissionsTitle),
+                related = permissionsTerms,
+            ),
         ),
-        appearance = group(stringResource(R.string.settings_group_appearance), appearanceTerms),
-        homeLayout = group(homeTitle, homeLayoutTerms),
-        clock = group(homeTitle, clockTerms),
-        homeApps = group(homeTitle, homeAppsTerms),
-        appDrawer = group(stringResource(R.string.settings_group_app_drawer), appDrawerTerms),
-        gestures = group(stringResource(R.string.gestures), gesturesTerms),
-        features = group(stringResource(R.string.settings_group_features), featuresTerms),
-        permissions = group(stringResource(R.string.permissions), permissionsTerms)
     )
-}
-
-private fun matchesSettingsQuery(query: String, terms: List<String>): Boolean {
-    val needle = query.trim()
-    if (needle.isEmpty()) return true
-    return terms.any { it.contains(needle, ignoreCase = true) }
 }
 
 @Composable
@@ -1210,6 +1950,8 @@ private fun GesturesSection(
     onEnableGesturesChange: (Boolean) -> Unit,
     enableSwipeDownNotifications: Boolean,
     onEnableSwipeDownNotificationsChange: (Boolean) -> Unit,
+    doubleTapToLock: Boolean,
+    onDoubleTapToLockChange: (Boolean) -> Unit,
     panels: EnabledPanels,
     left: SwipeSide,
     onLeftSwipeActionChange: (String) -> Unit,
@@ -1274,15 +2016,26 @@ private fun GesturesSection(
     SettingsSection(stringResource(R.string.settings_section_swipes), rows)
     SettingsSection(
         title = stringResource(R.string.settings_section_navigation),
-        items = listOf {
-            SettingToggleItem(
-                title = stringResource(R.string.content_swipe_to_back),
-                subtitle = stringResource(R.string.content_swipe_to_back_subtitle),
-                icon = { Icon(Icons.Default.Swipe, contentDescription = null) },
-                checked = contentSwipeToBack,
-                onCheckedChange = onContentSwipeToBackChange
-            )
-        }
+        items = listOf(
+            {
+                SettingToggleItem(
+                    title = stringResource(R.string.settings_double_tap_lock),
+                    subtitle = stringResource(R.string.settings_double_tap_lock_subtitle),
+                    icon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                    checked = doubleTapToLock,
+                    onCheckedChange = onDoubleTapToLockChange
+                )
+            },
+            {
+                SettingToggleItem(
+                    title = stringResource(R.string.content_swipe_to_back),
+                    subtitle = stringResource(R.string.content_swipe_to_back_subtitle),
+                    icon = { Icon(Icons.Default.Swipe, contentDescription = null) },
+                    checked = contentSwipeToBack,
+                    onCheckedChange = onContentSwipeToBackChange
+                )
+            }
+        )
     )
 }
 
@@ -1294,6 +2047,9 @@ private fun FeaturesSection(
     onEnableNotesChange: (Boolean) -> Unit,
     notesTitleAlignment: Int,
     onNotesTitleAlignmentChange: (Int) -> Unit,
+    focusModeEnabled: Boolean,
+    onRequestEnableFocusMode: () -> Unit,
+    onDisableFocusMode: () -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
     val context = LocalContext.current
@@ -1347,6 +2103,292 @@ private fun FeaturesSection(
         }
     }
     SettingsSection(stringResource(R.string.settings_section_panels), rows)
+    SettingsSection(
+        title = stringResource(R.string.settings_group_focus),
+        items = listOf {
+            SettingToggleItem(
+                title = stringResource(R.string.settings_focus_mode),
+                subtitle = stringResource(R.string.settings_focus_mode_subtitle),
+                icon = { Icon(Icons.Default.CenterFocusStrong, contentDescription = null) },
+                checked = focusModeEnabled,
+                onCheckedChange = { enabled ->
+                    if (enabled) onRequestEnableFocusMode() else onDisableFocusMode()
+                }
+            )
+        }
+    )
+}
+
+@Composable
+private fun settingsGroupTitle(group: SettingsGroupKey): String = stringResource(
+    when (group) {
+        SettingsGroupKey.DEFAULT_LAUNCHER -> R.string.change_default_launcher
+        SettingsGroupKey.APPEARANCE -> R.string.settings_group_appearance
+        SettingsGroupKey.HOME -> R.string.settings_group_home
+        SettingsGroupKey.APP_DRAWER -> R.string.settings_group_app_drawer
+        SettingsGroupKey.GESTURES -> R.string.gestures
+        SettingsGroupKey.FEATURES -> R.string.settings_group_features
+        SettingsGroupKey.PRIVACY -> R.string.settings_group_privacy
+        SettingsGroupKey.BACKUP -> R.string.settings_group_backup
+        SettingsGroupKey.PERMISSIONS -> R.string.permissions
+    }
+)
+
+@Composable
+private fun SettingsSubpageHeader(
+    title: String,
+    onBack: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = VoidDimens.rowSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(VoidDimens.compactSpacing)
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.settings_back),
+                tint = MaterialTheme.colorScheme.onSurface
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun SettingsHubSection(
+    onOpenGroup: (SettingsGroupKey) -> Unit,
+) {
+    SettingsSection(
+        title = null,
+        items = listOf(
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.settings_group_appearance),
+                    subtitle = stringResource(R.string.settings_hub_appearance_sub),
+                    icon = { Icon(Icons.Default.Palette, contentDescription = null) },
+                    onClick = { onOpenGroup(SettingsGroupKey.APPEARANCE) }
+                )
+            },
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.settings_group_home),
+                    subtitle = stringResource(R.string.settings_hub_home_sub),
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    onClick = { onOpenGroup(SettingsGroupKey.HOME) }
+                )
+            },
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.settings_group_app_drawer),
+                    subtitle = stringResource(R.string.settings_hub_drawer_sub),
+                    icon = { Icon(Icons.Default.Apps, contentDescription = null) },
+                    onClick = { onOpenGroup(SettingsGroupKey.APP_DRAWER) }
+                )
+            },
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.gestures),
+                    subtitle = stringResource(R.string.settings_hub_gestures_sub),
+                    icon = { Icon(Icons.Default.Swipe, contentDescription = null) },
+                    onClick = { onOpenGroup(SettingsGroupKey.GESTURES) }
+                )
+            },
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.settings_group_features),
+                    subtitle = stringResource(R.string.settings_hub_features_sub),
+                    icon = { Icon(Icons.Default.CenterFocusStrong, contentDescription = null) },
+                    onClick = { onOpenGroup(SettingsGroupKey.FEATURES) }
+                )
+            },
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.settings_group_privacy),
+                    subtitle = stringResource(R.string.settings_hub_privacy_sub),
+                    icon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
+                    onClick = { onOpenGroup(SettingsGroupKey.PRIVACY) }
+                )
+            },
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.settings_group_backup),
+                    subtitle = stringResource(R.string.settings_hub_backup_sub),
+                    icon = { Icon(Icons.Default.CloudSync, contentDescription = null) },
+                    onClick = { onOpenGroup(SettingsGroupKey.BACKUP) }
+                )
+            },
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.permissions),
+                    subtitle = stringResource(R.string.settings_hub_permissions_sub),
+                    icon = { Icon(Icons.Default.Security, contentDescription = null) },
+                    onClick = { onOpenGroup(SettingsGroupKey.PERMISSIONS) }
+                )
+            },
+        )
+    )
+}
+
+@Composable
+private fun HiddenAppsSection(
+    hiddenApps: List<AppModel>,
+    hasPin: Boolean,
+    onUnhide: (AppModel) -> Unit,
+    onChangePin: () -> Unit,
+    onResetCredentials: () -> Unit,
+) {
+    val rows: SettingRows = mutableListOf()
+    if (hiddenApps.isEmpty()) {
+        rows += {
+            Text(
+                text = stringResource(R.string.settings_hidden_apps_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(VoidDimens.sectionSpacing)
+            )
+        }
+    } else {
+        hiddenApps.forEach { app ->
+            rows += {
+                SettingActionItem(
+                    title = app.appLabel,
+                    subtitle = stringResource(R.string.adapter_show),
+                    icon = { Icon(Icons.Default.VisibilityOff, contentDescription = null) },
+                    onClick = { onUnhide(app) }
+                )
+            }
+        }
+    }
+    SettingsSection(
+        title = stringResource(R.string.hidden_apps),
+        description = stringResource(R.string.settings_hidden_apps_subtitle),
+        items = rows
+    )
+    SettingsSection(
+        title = null,
+        items = buildList {
+            add {
+                SettingActionItem(
+                    title = stringResource(R.string.settings_hidden_apps_change_pin),
+                    subtitle = stringResource(R.string.settings_hidden_apps_change_pin_subtitle),
+                    icon = { Icon(Icons.Default.Lock, contentDescription = null) },
+                    onClick = onChangePin
+                )
+            }
+            if (hasPin) {
+                add {
+                    SettingActionItem(
+                        title = stringResource(R.string.settings_hidden_apps_reset),
+                        subtitle = stringResource(R.string.settings_hidden_apps_reset_body),
+                        icon = { Icon(Icons.Default.Security, contentDescription = null) },
+                        onClick = onResetCredentials
+                    )
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun BackupRestoreSection(
+    onExportClick: () -> Unit,
+    onImportClick: () -> Unit,
+) {
+    SettingsSection(
+        title = null,
+        description = stringResource(R.string.settings_backup_description),
+        items = listOf(
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.settings_export_config),
+                    subtitle = stringResource(R.string.settings_export_config_subtitle),
+                    icon = { Icon(Icons.Default.Upload, contentDescription = null) },
+                    onClick = onExportClick,
+                )
+            },
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.settings_import_config),
+                    subtitle = stringResource(R.string.settings_import_config_subtitle),
+                    icon = { Icon(Icons.Default.Download, contentDescription = null) },
+                    onClick = onImportClick,
+                )
+            },
+        ),
+    )
+}
+
+@Composable
+private fun ImportConfigConfirmDialog(
+    settingsCount: Int,
+    renamesCount: Int,
+    skippedCount: Int,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_import_confirm_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(VoidDimens.compactSpacing)) {
+                Text(
+                    text = stringResource(R.string.settings_import_confirm_body, settingsCount, renamesCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (skippedCount > 0) {
+                    Text(
+                        text = stringResource(R.string.settings_import_confirm_skipped, skippedCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.settings_import_action)) }
+        },
+    )
+}
+
+private data class BoundedReadResult(val text: String, val tooLarge: Boolean)
+
+private fun readBoundedUtf8(context: Context, uri: Uri, maxBytes: Int): BoundedReadResult? = runCatching {
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        val buffer = ByteArray(8 * 1024)
+        val out = ByteArrayOutputStream()
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) {
+                return@use BoundedReadResult(text = "", tooLarge = true)
+            }
+            out.write(buffer, 0, read)
+        }
+        BoundedReadResult(text = out.toString(Charsets.UTF_8.name()), tooLarge = false)
+    }
+}.onFailure {
+    Log.w(TAG, "config_import_read_failed error=${it.javaClass.simpleName}")
+}.getOrNull()
+
+private fun importErrorStringRes(error: ConfigImportError): Int = when (error) {
+    ConfigImportError.EMPTY -> R.string.settings_import_error_empty
+    ConfigImportError.TOO_LARGE -> R.string.settings_import_error_too_large
+    ConfigImportError.INVALID_JSON -> R.string.settings_import_error_invalid_json
+    ConfigImportError.UNSUPPORTED_FORMAT -> R.string.settings_import_error_format
+    ConfigImportError.UNSUPPORTED_SCHEMA -> R.string.settings_import_error_schema
+    ConfigImportError.NO_VALID_SETTINGS -> R.string.settings_import_error_empty_settings
 }
 
 @Composable
@@ -1452,14 +2494,23 @@ private fun SwipeActionSelector(
     val context = LocalContext.current
     val choices = swipeActionChoices(excludeAction, panels.summary, panels.widgets, panels.notes)
     var showDialog by remember { mutableStateOf(false) }
-    val appLabel = remember(side.appPackage) {
-        if (side.appPackage.isBlank()) {
+    val cachedApps by AppCacheManager.appCacheFlow.collectAsStateWithLifecycle(emptyList())
+    val cachedLabel = remember(side.appPackage, cachedApps) {
+        if (side.appPackage.isBlank()) null
+        else cachedApps.firstOrNull { it is AppModel.App && it.appPackage == side.appPackage }?.appLabel
+    }
+    val appLabel by produceState<String?>(initialValue = cachedLabel, side.appPackage, cachedLabel) {
+        value = if (side.appPackage.isBlank()) {
             null
+        } else if (cachedLabel != null) {
+            cachedLabel
         } else {
-            runCatching {
-                val pm = context.packageManager
-                pm.getApplicationLabel(pm.getApplicationInfo(side.appPackage, 0)).toString()
-            }.getOrNull()
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val pm = context.packageManager
+                    pm.getApplicationLabel(pm.getApplicationInfo(side.appPackage, 0)).toString()
+                }.getOrNull()
+            }
         }
     }
     val actionText = swipeActionLabel(side.action)
@@ -1515,18 +2566,18 @@ private fun SettingsAppPickerSheet(
     onAppSelected: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var apps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    val prefs = LocalSettingsPrefs.current
+    val cachedApps by AppCacheManager.appCacheFlow.collectAsStateWithLifecycle(emptyList())
+    val hiddenKeys = remember { prefs.hiddenApps.toSet() }
+    val apps = remember(cachedApps, hiddenKeys) {
+        filterPickerApps(cachedApps, hiddenKeys)
+    }
     var search by remember { mutableStateOf("") }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
-        apps = withContext(Dispatchers.IO) {
-            val pm = context.packageManager
-            val intent = Intent(Intent.ACTION_MAIN, null).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
-            pm.queryIntentActivities(intent, 0)
-                .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
-                .distinctBy { it.second }
-                .sortedBy { it.first.lowercase(Locale.getDefault()) }
+        if (cachedApps.isEmpty()) {
+            AppCacheManager.syncCache(context)
         }
     }
 
@@ -1551,7 +2602,17 @@ private fun SettingsAppPickerSheet(
                     .padding(bottom = VoidDimens.rowSpacing),
                 shape = MaterialTheme.shapes.extraLarge
             )
-            val filtered = if (search.isBlank()) apps else apps.filter { it.first.contains(search, ignoreCase = true) }
+            val filtered = if (search.isBlank()) {
+                apps
+            } else {
+                SearchRanker.filterAndSort(
+                    items = apps,
+                    query = search,
+                    primary = { it.first },
+                    related = { SearchRanker.packageKeywords(it.second) },
+                    tieBreaker = compareBy(String.CASE_INSENSITIVE_ORDER) { it.first },
+                )
+            }
             LazyColumn {
                 items(filtered.size) { i ->
                     val app = filtered[i]

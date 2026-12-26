@@ -412,4 +412,108 @@
     <string name="widget_search_hint">Search widgets</string>
     <string name="widget_already_added">Already added</string>
     <string name="notes_completed_header">Completed (%1$d)</string>
+
+    <!-- Backup & restore -->
+    <string name="settings_group_backup">Backup &amp; restore</string>
+    <string name="settings_backup_description">Automatic local backup protects your setup during updates. Export a file to move or keep a copy of your configuration.</string>
+    <string name="settings_export_config">Export configuration</string>
+    <string name="settings_export_config_subtitle">Save settings, home apps, renames, and widget layout to a JSON file</string>
+    <string name="settings_import_config">Import configuration</string>
+    <string name="settings_import_config_subtitle">Restore a previously exported VOID configuration file</string>
+    <string name="settings_export_success">Exported %1$d settings to backup file</string>
+    <string name="settings_export_failed">Couldn\'t export configuration</string>
+    <string name="settings_import_confirm_title">Import configuration?</string>
+    <string name="settings_import_confirm_body">This will apply %1$d settings and %2$d app renames from this backup. Your notes and Android permissions won\'t be changed.</string>
+    <string name="settings_import_confirm_skipped">%1$d unrecognized or invalid entries will be skipped.</string>
+    <string name="settings_import_action">Import</string>
+    <string name="settings_import_success">Imported %1$d settings</string>
+    <string name="settings_import_success_with_skipped">Imported %1$d settings (%2$d skipped)</string>
+    <string name="settings_import_read_failed">Couldn\'t read the selected file</string>
+    <string name="settings_import_error_empty">The selected file is empty</string>
+    <string name="settings_import_error_too_large">The selected file is too large to be a VOID backup</string>
+    <string name="settings_import_error_invalid_json">The selected file is not valid JSON</string>
+    <string name="settings_import_error_format">The selected file is not a VOID configuration backup</string>
+    <string name="settings_import_error_schema">This backup uses an unsupported format version</string>
+    <string name="settings_import_error_empty_settings">No valid VOID settings were found in this file</string>
+    <string name="settings_backup_search_terms">backup restore export import json config file</string>
+
+    <!-- Hidden apps & passcode -->
+    <string name="settings_group_privacy">Privacy &amp; hidden apps</string>
+    <string name="settings_hidden_apps_subtitle">Manage apps hidden from App Library and Home with your 4-digit PIN</string>
+    <string name="settings_hidden_apps_change_pin">Change PIN</string>
+    <string name="settings_hidden_apps_change_pin_subtitle">Update your 4-digit passcode for hidden apps</string>
+    <string name="settings_hidden_apps_reset">Reset PIN &amp; security questions</string>
+    <string name="settings_hidden_apps_reset_body">Clears your 4-digit PIN and security questions so you can set them up again. Your hidden apps stay hidden.</string>
+    <string name="settings_hidden_apps_reset_action">Reset credentials</string>
+    <string name="settings_hidden_apps_empty">No hidden apps yet. Long-press any app in the App Library to hide it.</string>
+    <string name="hidden_pin_create_title">Create 4-digit PIN</string>
+    <string name="hidden_pin_create_prompt">Choose a 4-digit PIN to protect hidden apps (separate from Private Space)</string>
+    <string name="hidden_pin_confirm_prompt">Enter the same 4-digit PIN again to confirm</string>
+    <string name="hidden_pin_enter_prompt">Enter your 4-digit PIN</string>
+    <string name="hidden_pin_verify_current_prompt">Enter your current 4-digit PIN</string>
+    <string name="hidden_pin_verify_title">Enter PIN</string>
+    <string name="hidden_pin_forgot">Forgot PIN?</string>
+    <string name="hidden_pin_reset_done">PIN and security questions reset</string>
+    <string name="hidden_sq_setup_title">Security questions</string>
+    <string name="hidden_sq_setup_body">Answer at least one question so you can reset your PIN if you forget it. Answers are hashed and stored only on this device.</string>
+    <string name="hidden_sq_destination">Favourite destination</string>
+    <string name="hidden_sq_first_crush">First crush</string>
+    <string name="hidden_sq_first_time_age">Lost virginity at what age</string>
+    <string name="hidden_sq_require_one">Please answer at least one question to continue.</string>
+    <string name="hidden_sq_recover_title">Reset PIN &amp; security questions</string>
+    <string name="hidden_sq_recover_body">Answer your security question to reset your PIN and security questions. Your hidden apps will remain hidden.</string>
+    <string name="hidden_sq_incorrect">Incorrect answer. Try again.</string>
+    <string name="hidden_sq_verify_action">Verify</string>
+    <string name="hidden_pin_hide_title">Hide %1$s</string>
+    <string name="hidden_pin_unhide_title">Unhide %1$s</string>
+    <string name="hidden_pin_incorrect">Incorrect PIN. Try again.</string>
+    <string name="hidden_pin_mismatch">PINs didn\'t match. Start again.</string>
+    <string name="app_hidden_toast">%1$s hidden. Manage in Settings → Privacy.</string>
+    <string name="app_unhidden_toast">%1$s restored.</string>
+    <string name="drawer_hide_app">Hide app</string>
+
+    <!-- App Library context menu -->
+    <string name="app_options">App options</string>
+    <string name="app_action_app_info">App info</string>
+    <string name="app_action_notifications">Notifications</string>
+    <string name="app_action_bubbles">Bubbles</string>
+    <string name="app_action_pause_app">Pause app</string>
+    <string name="app_action_paused_badge">Paused</string>
+    <string name="app_action_open_by_default">Open by default</string>
+    <string name="app_action_language">App language</string>
+    <string name="app_action_widgets">Widgets</string>
+    <string name="app_action_remove_shortcut">Remove shortcut</string>
+    <string name="app_action_uninstall">Uninstall</string>
+    <string name="app_shortcuts_section">App shortcuts</string>
+    <string name="app_action_unavailable">This action is unavailable on this device</string>
+
+    <!-- Screen lock -->
+    <string name="settings_double_tap_lock">Double tap to lock</string>
+    <string name="settings_double_tap_lock_subtitle">Double-tap empty space on Home to lock the screen</string>
+    <string name="home_lock_screen">Lock screen</string>
+    <string name="lock_needs_accessibility">Enable VOID in Accessibility settings to lock while keeping fingerprint unlock.</string>
+    <string name="lock_needs_device_admin">Enable Device Admin to lock the screen on this Android version.</string>
+
+    <!-- Focus mode -->
+    <string name="settings_group_focus">Focus mode</string>
+    <string name="settings_focus_mode">Enable Focus mode</string>
+    <string name="settings_focus_mode_subtitle">Hide App Library and launcher Settings; keep Home, side swipes, and your notification bar</string>
+    <string name="focus_enable_guide_title">Entering Focus mode</string>
+    <string name="focus_enable_guide_body">You will be taken straight to the Home screen. App Library and launcher Settings will be hidden while your configured left/right swipe panels and notification bar stay accessible.\n\nTo exit later, press and hold the Focus Mode icon next to the Lock icon in the Home footer for 10 seconds.\n\nSystem calls, alarms, and reminders stay unrestricted.</string>
+    <string name="focus_enable_confirm">Enable</string>
+    <string name="focus_exit_title">Exit Focus mode?</string>
+    <string name="focus_exit_body">Return to normal mode with App Library and launcher Settings enabled.</string>
+    <string name="focus_exit_confirm">Exit Focus mode</string>
+    <string name="focus_exit_button">Focus mode (hold 10 seconds to exit)</string>
+
+    <!-- Settings Hub -->
+    <string name="settings_back">Back</string>
+    <string name="settings_hub_appearance_sub">Font, status bar, and motion</string>
+    <string name="settings_hub_home_sub">Layout, clock, and pinned apps</string>
+    <string name="settings_hub_drawer_sub">App list and Private Space</string>
+    <string name="settings_hub_gestures_sub">Side swipes, swipe-down, and back</string>
+    <string name="settings_hub_features_sub">Panels and Focus mode</string>
+    <string name="settings_hub_privacy_sub">Hidden apps and 4-digit PIN</string>
+    <string name="settings_hub_backup_sub">Export or restore configuration</string>
+    <string name="settings_hub_permissions_sub">System access and default launcher</string>
 </resources>

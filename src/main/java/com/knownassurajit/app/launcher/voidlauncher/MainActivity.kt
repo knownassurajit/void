@@ -14,9 +14,14 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
@@ -102,14 +107,19 @@ private object StatusBarPanelOpener {
     }
 }
 
-/** Physical status bar height, available to all screens regardless of bar visibility. */
-val LocalFixedStatusBarHeight = compositionLocalOf<Dp> { 24.dp }
+/** Real top system inset: status bar + cutout when visible, cutout only when hidden/Focus Mode. */
+val LocalFixedStatusBarHeight = compositionLocalOf<Dp> { 0.dp }
 
 class MainActivity : ComponentActivity() {
     private val appReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             context?.let { ctx ->
-                lifecycleScope.launch { com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager.syncCache(ctx) }
+                lifecycleScope.launch {
+                    com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager.syncCache(ctx)
+                }
+                lifecycleScope.launch {
+                    com.knownassurajit.app.launcher.voidlauncher.helper.WidgetCacheManager.refresh(ctx)
+                }
             }
         }
     }
@@ -139,16 +149,17 @@ class MainActivity : ComponentActivity() {
             val navController = rememberNavController()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             VoidAppTheme(appFont = uiState.appFont) {
-                // Capture the physical status bar height — this returns the
-                // hardware inset even before the bar is programmatically hidden.
-                val density = LocalDensity.current
-                val statusBarHeightDp = with(density) {
-                    val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
-                    val heightPx = if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 0
-                    if (heightPx > 0) (heightPx / density.density).dp else 24.dp
+                val topInsetDp = if (uiState.showStatusBar) {
+                    WindowInsets.statusBars.union(WindowInsets.displayCutout)
+                        .asPaddingValues()
+                        .calculateTopPadding()
+                } else {
+                    WindowInsets.displayCutout
+                        .asPaddingValues()
+                        .calculateTopPadding()
                 }
 
-                CompositionLocalProvider(LocalFixedStatusBarHeight provides statusBarHeightDp) {
+                CompositionLocalProvider(LocalFixedStatusBarHeight provides topInsetDp) {
                 val currentBackStackEntry by navController.currentBackStackEntryAsState()
                 val notifications by NotificationService.notificationsState
                     .collectAsStateWithLifecycle(initialValue = emptyList())
@@ -167,6 +178,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val density = LocalDensity.current
                 val motion = rememberVoidMotionScheme(uiState.animationSpeed)
                 val predictiveBackEdgeMarginPx = with(density) { VoidDimens.predictiveBackEdgeMargin.toPx() }
 
@@ -189,8 +201,8 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .then(
                             if (allowTopEdgeNotificationExpansion) {
-                                Modifier.pointerInput(statusBarHeightDp) {
-                                    val topEdgePx = statusBarHeightDp.toPx() * 1.5f
+                                Modifier.pointerInput(topInsetDp) {
+                                    val topEdgePx = topInsetDp.toPx() * 1.5f
                                     awaitEachGesture {
                                         val down = awaitFirstDown(pass = PointerEventPass.Initial)
                                         if (down.position.y >= topEdgePx) {
@@ -253,8 +265,16 @@ class MainActivity : ComponentActivity() {
                                     isOnTop = topEntry?.id == homeEntry.id,
                                     isResumed = homeLifecycle.isAtLeast(Lifecycle.State.RESUMED)
                                 ),
-                                onOpenApps = { navController.navigate(AppDrawerRoute) { launchSingleTop = true } },
-                                onOpenSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
+                                onOpenApps = {
+                                    if (!uiState.focusModeEnabled) {
+                                        navController.navigate(AppDrawerRoute) { launchSingleTop = true }
+                                    }
+                                },
+                                onOpenSettings = {
+                                    if (!uiState.focusModeEnabled) {
+                                        navController.navigate(SettingsRoute) { launchSingleTop = true }
+                                    }
+                                },
                                 onOpenNotifications = {
                                     StatusBarPanelOpener.expandNotificationsPanel(this@MainActivity)
                                 },
@@ -278,13 +298,20 @@ class MainActivity : ComponentActivity() {
                                     mainViewModel.selectedApp(app, com.knownassurajit.app.launcher.voidlauncher.data.Constants.FLAG_LAUNCH_APP)
                                 },
                                 onOpenSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
+                                onOpenWidgets = { navController.navigate(WidgetsRoute) { launchSingleTop = true } },
                                 privateSpacePlacement = uiState.privateSpacePlacement
                             )
                         }
                     }
                     composable<SettingsRoute> { backStackEntry ->
                         NavPanel(edgeOf(NavRouteKind.Settings)) {
-                            SettingsScreen(onBack = { navController.popPanel(backStackEntry) })
+                            SettingsScreen(
+                                onBack = { navController.popPanel(backStackEntry) },
+                                onEnterFocusMode = {
+                                    // Clear AppDrawer + Settings so Focus Mode starts directly on Home.
+                                    navController.popBackStack(HomeRoute, inclusive = false)
+                                }
+                            )
                         }
                     }
                     composable<NotificationPanelRoute> { backStackEntry ->

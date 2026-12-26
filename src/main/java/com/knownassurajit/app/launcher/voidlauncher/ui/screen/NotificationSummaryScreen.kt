@@ -2,6 +2,7 @@ package com.knownassurajit.app.launcher.voidlauncher.ui.screen
 
 import android.app.Application
 import android.app.Notification
+import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import android.text.format.DateUtils
 import androidx.compose.animation.animateContentSize
@@ -48,18 +49,92 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.knownassurajit.app.launcher.voidlauncher.data.AppNotificationSummary
 import com.knownassurajit.app.launcher.voidlauncher.helper.AiSummarizer
 import com.knownassurajit.app.launcher.voidlauncher.helper.NotificationService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
 import com.knownassurajit.app.launcher.voidlauncher.helper.FeatureAvailability
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.screenBackSwipe
 import kotlin.math.abs
 
-// ── ViewModel ──
+// ── Cache & ViewModel ──
+
+internal object NotificationSummaryCache {
+    data class CachedSummary(
+        val fingerprint: String,
+        val aiSummary: String,
+    )
+
+    private val entries = HashMap<String, CachedSummary>()
+
+    fun fingerprintFromEntries(items: List<Pair<String, Long>>): String =
+        items.joinToString(separator = "|") { (key, postTime) -> "${key.length}:$key@$postTime" }
+
+    fun fingerprintFor(notifications: List<StatusBarNotification>): String =
+        fingerprintFromEntries(notifications.map { it.key to it.postTime })
+
+    @Synchronized
+    fun get(packageName: String, fingerprint: String): String? {
+        val entry = entries[packageName] ?: return null
+        return if (entry.fingerprint == fingerprint) entry.aiSummary else null
+    }
+
+    @Synchronized
+    fun put(packageName: String, fingerprint: String, aiSummary: String) {
+        entries[packageName] = CachedSummary(fingerprint = fingerprint, aiSummary = aiSummary)
+    }
+
+    @Synchronized
+    fun remove(packageName: String) {
+        entries.remove(packageName)
+    }
+
+    @Synchronized
+    fun evictMissing(activePackages: Set<String>) {
+        entries.keys.retainAll(activePackages)
+    }
+
+    @Synchronized
+    fun containsPackage(packageName: String): Boolean = entries.containsKey(packageName)
+
+    @Synchronized
+    fun size(): Int = entries.size
+
+    @Synchronized
+    fun clear() {
+        entries.clear()
+    }
+}
+
+internal data class ResolvedSummaryEntry<T>(
+    val item: T,
+    val fingerprint: String,
+    val cachedSummary: String?,
+)
+
+internal fun <T> resolveSummariesWithCache(
+    groups: List<T>,
+    packageSelector: (T) -> String,
+    fingerprintSelector: (T) -> String,
+    cache: NotificationSummaryCache = NotificationSummaryCache,
+): List<ResolvedSummaryEntry<T>> {
+    val activePackages = groups.mapTo(HashSet(groups.size), packageSelector)
+    cache.evictMissing(activePackages)
+    return groups.map { group ->
+        val pkg = packageSelector(group)
+        val fp = fingerprintSelector(group)
+        ResolvedSummaryEntry(
+            item = group,
+            fingerprint = fp,
+            cachedSummary = cache.get(pkg, fp),
+        )
+    }
+}
 
 class NotificationSummaryViewModel(application: Application) : AndroidViewModel(application) {
     companion object {
@@ -86,40 +161,57 @@ class NotificationSummaryViewModel(application: Application) : AndroidViewModel(
             NotificationService.notificationsState.collect { groups ->
                 generation += 1
                 val currentGeneration = generation
-                val activePackages = groups.map { it.packageName }.toSet()
+                val sortedGroups = groups.sortedByDescending { it.latestTimestamp }
+                val activePackages = sortedGroups.mapTo(HashSet(sortedGroups.size)) { it.packageName }
                 summaryJobs.keys.filter { it !in activePackages }.forEach { pkg ->
                     summaryJobs.remove(pkg)?.cancel()
                 }
 
-                val summaryList = groups
-                    .sortedByDescending { it.latestTimestamp }
-                    .map { group ->
-                        AppNotificationSummary(
-                            packageName = group.packageName,
-                            appLabel = group.appLabel,
-                            notifications = group.notifications,
-                            latestTimestamp = group.latestTimestamp,
-                            isLoading = true
-                        )
+                val resolved = resolveSummariesWithCache(
+                    groups = sortedGroups,
+                    packageSelector = { it.packageName },
+                    fingerprintSelector = { NotificationSummaryCache.fingerprintFor(it.notifications) },
+                )
+
+                val summaryList = resolved.map { entry ->
+                    val group = entry.item
+                    val cached = entry.cachedSummary
+                    if (cached != null) {
+                        summaryJobs.remove(group.packageName)?.cancel()
                     }
+                    AppNotificationSummary(
+                        packageName = group.packageName,
+                        appLabel = group.appLabel,
+                        notifications = group.notifications,
+                        aiSummary = cached,
+                        latestTimestamp = group.latestTimestamp,
+                        isLoading = cached == null,
+                    )
+                }
 
                 _summaries.value = summaryList
 
-                // Generate AI summaries in background
-                summaryList.forEach { summary ->
-                    summaryJobs[summary.packageName]?.cancel()
-                    summaryJobs[summary.packageName] = launch {
-                        val texts = extractNotificationTexts(summary.notifications)
+                // Generate AI summaries in background only for uncached or changed packages
+                resolved.forEach { entry ->
+                    if (entry.cachedSummary != null) return@forEach
+                    val group = entry.item
+                    val fingerprint = entry.fingerprint
+                    summaryJobs[group.packageName]?.cancel()
+                    summaryJobs[group.packageName] = launch {
+                        val texts = withContext(Dispatchers.Default) {
+                            extractNotificationTexts(group.notifications)
+                        }
 
-                        val aiResult = summarizer.summarize(summary.appLabel, texts)
+                        val aiResult = summarizer.summarize(group.appLabel, texts)
                         if (currentGeneration != generation) return@launch
 
-                        val fallbackSummary = texts.joinToString(". ")
+                        val finalSummary = aiResult ?: texts.joinToString(". ")
+                        NotificationSummaryCache.put(group.packageName, fingerprint, finalSummary)
                         _summaries.value = _summaries.value.map { current ->
-                            if (current.packageName == summary.packageName) {
+                            if (current.packageName == group.packageName) {
                                 current.copy(
-                                    aiSummary = aiResult ?: fallbackSummary,
-                                    isLoading = false
+                                    aiSummary = finalSummary,
+                                    isLoading = false,
                                 )
                             } else {
                                 current
@@ -133,6 +225,7 @@ class NotificationSummaryViewModel(application: Application) : AndroidViewModel(
 
     fun dismissApp(packageName: String) {
         summaryJobs.remove(packageName)?.cancel()
+        NotificationSummaryCache.remove(packageName)
         NotificationService.dismissNotificationsForPackage(packageName)
         _summaries.value = _summaries.value.filter { it.packageName != packageName }
     }
@@ -202,7 +295,8 @@ fun NotificationSummaryScreen(
     onBack: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    if (!FeatureAvailability.isNotificationSummaryAvailable(context)) {
+    val featureAvailable = remember(context) { FeatureAvailability.isNotificationSummaryAvailable(context) }
+    if (!featureAvailable) {
         FeatureUnavailableScreen(
             "Notification Summary",
             "AI notification summary is unavailable on this device. Check notification listener access and on-device AI support.",

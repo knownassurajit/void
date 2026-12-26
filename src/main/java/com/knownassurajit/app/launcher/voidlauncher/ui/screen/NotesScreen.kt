@@ -60,11 +60,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -148,8 +148,8 @@ fun NotesScreen(onBack: () -> Unit) {
     )
     val prefs = remember { Prefs.get(context) }
     var notesTitleAlignment by remember { mutableIntStateOf(prefs.notesTitleAlignment) }
-    val repo = remember { NoteRepository(context) }
-    val notes = remember { mutableStateListOf<NoteItem>() }
+    val repo = remember(context) { NoteRepository.get(context) }
+    val notes by repo.notesFlow.collectAsStateWithLifecycle()
     var newNoteText by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     var optionsFor by remember { mutableStateOf<NoteItem?>(null) }
@@ -158,16 +158,12 @@ fun NotesScreen(onBack: () -> Unit) {
     val deletedMessage = stringResource(R.string.note_deleted)
     val undoLabel = stringResource(R.string.undo)
 
-    fun refreshNotes() {
-        notes.clear()
-        notes.addAll(repo.getAllNotes())
-    }
+    LaunchedEffect(repo) { repo.warmUp() }
 
     fun addNote() {
         val text = newNoteText.trim()
         if (text.isNotBlank()) {
             repo.addNote(text)
-            refreshNotes()
         }
         newNoteText = ""
     }
@@ -176,7 +172,6 @@ fun NotesScreen(onBack: () -> Unit) {
     fun deleteNote(note: NoteItem) {
         NoteReminderScheduler.cancel(context, note.id)
         repo.deleteNote(note.id)
-        refreshNotes()
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(deletedMessage, actionLabel = undoLabel, withDismissAction = true)
@@ -185,7 +180,6 @@ fun NotesScreen(onBack: () -> Unit) {
                 note.reminderTime?.takeIf { it > System.currentTimeMillis() }?.let { time ->
                     NoteReminderScheduler.schedule(context, note.id, note.text, time)
                 }
-                refreshNotes()
             }
         }
     }
@@ -202,15 +196,9 @@ fun NotesScreen(onBack: () -> Unit) {
             }
             NoteAction.Copy -> copyNote(context, note)
             NoteAction.Share -> shareNote(context, note)
-            NoteAction.Delete -> {
-                deleteNote(note)
-                return
-            }
+            NoteAction.Delete -> deleteNote(note)
         }
-        refreshNotes()
     }
-
-    LaunchedEffect(Unit) { refreshNotes() }
 
     Box(
         modifier = Modifier
@@ -370,7 +358,6 @@ fun NotesScreen(onBack: () -> Unit) {
                     }
                 }
                 editing = null
-                refreshNotes()
             }
         )
     }
@@ -384,7 +371,6 @@ fun NotesScreen(onBack: () -> Unit) {
                 NoteReminderScheduler.schedule(context, note.id, note.text, triggerTime)
                 launchReminderApp(context, note, triggerTime)
                 reminderFor = null
-                refreshNotes()
             }
         )
     }
