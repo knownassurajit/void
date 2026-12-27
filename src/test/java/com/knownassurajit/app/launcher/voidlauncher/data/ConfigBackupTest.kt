@@ -62,6 +62,12 @@ class ConfigBackupTest {
             "HIDDEN_APPS_SQ_HASH_1" to "secret-sq-hash",
             "HIDDEN_APPS_SQ_SALT_1" to "secret-sq-salt",
             "FOCUS_MODE_ENABLED" to true,
+            "FOCUS_MODE_SCHEDULES_ENABLED" to true,
+            "FOCUS_MODE_HOLD_SECONDS" to 15,
+            "FOCUS_MODE_SCHEDULES" to "[]",
+            "FOCUS_MODE_MANUAL_ACTIVE" to true,
+            "FOCUS_MODE_MANUAL_END_MILLIS" to 555L,
+            "FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS" to 777L,
             "DOUBLE_TAP_TO_LOCK" to true,
             "FIRST_OPEN" to false,
             "FIRST_OPEN_TIME" to 123456789L,
@@ -89,7 +95,13 @@ class ConfigBackupTest {
         assertEquals(mapOf("com.example.chat" to "Chat"), decoded.appRenames)
 
         assertEquals(true, decoded.preferences["FOCUS_MODE_ENABLED"])
+        assertEquals(true, decoded.preferences["FOCUS_MODE_SCHEDULES_ENABLED"])
+        assertEquals(15, decoded.preferences["FOCUS_MODE_HOLD_SECONDS"])
+        assertEquals("[]", decoded.preferences["FOCUS_MODE_SCHEDULES"])
         assertEquals(true, decoded.preferences["DOUBLE_TAP_TO_LOCK"])
+        assertFalse(decoded.preferences.containsKey("FOCUS_MODE_MANUAL_ACTIVE"))
+        assertFalse(decoded.preferences.containsKey("FOCUS_MODE_MANUAL_END_MILLIS"))
+        assertFalse(decoded.preferences.containsKey("FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS"))
         assertFalse(decoded.preferences.containsKey("WIDGET_ALLOCATED_IDS"))
         assertFalse(decoded.preferences.containsKey("HIDDEN_APPS_PIN_HASH"))
         assertFalse(decoded.preferences.containsKey("HIDDEN_APPS_PIN_SALT"))

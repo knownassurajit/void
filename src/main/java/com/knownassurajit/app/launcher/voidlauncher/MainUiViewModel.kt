@@ -12,6 +12,8 @@ import androidx.lifecycle.viewModelScope
 import android.app.usage.UsageStatsManager
 import com.knownassurajit.app.launcher.voidlauncher.data.HomeAppsCap
 import com.knownassurajit.app.launcher.voidlauncher.data.HomescreenPreferences
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeScheduler
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusScheduleEngine
 import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsHelper
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeTextColor
@@ -22,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -71,6 +74,7 @@ data class MainUiState(
     val homeAppsFontWeight: Int = HomeStyle.DEFAULT_APP_WEIGHT,
     val homeSidePaddingDp: Float = HomeStyle.DEFAULT_SIDE_PADDING_DP,
     val focusModeEnabled: Boolean = false,
+    val focusModeHoldSeconds: Int = FocusScheduleEngine.DEFAULT_HOLD_SECONDS,
     val doubleTapToLockEnabled: Boolean = false
 )
 
@@ -112,6 +116,7 @@ internal fun MainUiState.withHomescreenPreferences(hs: HomescreenPreferences): M
     homeAppsFontWeight = hs.homeAppsFontWeight,
     homeSidePaddingDp = hs.homeSidePaddingDp,
     focusModeEnabled = hs.focusModeEnabled,
+    focusModeHoldSeconds = hs.focusModeHoldSeconds,
     doubleTapToLockEnabled = hs.doubleTapToLockEnabled
 )
 
@@ -233,6 +238,18 @@ class MainUiViewModel(application: Application) : AndroidViewModel(application) 
                     formatter.format(now).uppercase(Locale.getDefault())
                 }
                 _uiState.update { it.copy(currentTime = timeStr) }
+            }
+        }
+
+        // Foreground second-accurate Focus Mode scheduler: cancels cleanly on any pref update.
+        viewModelScope.launch {
+            prefs.homescreenPreferences.collectLatest {
+                while (isActive) {
+                    val eval = FocusModeScheduler.syncAndSchedule(appContext)
+                    val next = eval.nextTransitionMillis ?: break
+                    val waitMs = (next - System.currentTimeMillis()).coerceAtLeast(250L)
+                    delay(minOf(waitMs, 3_600_000L))
+                }
             }
         }
     }

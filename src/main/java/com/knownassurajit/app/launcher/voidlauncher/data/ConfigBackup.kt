@@ -22,7 +22,7 @@ object PrefsGuardrails {
     const val BACKUP_SCHEMA_VERSION = 1
     const val MAX_BACKUP_BYTES = 2 * 1024 * 1024
     const val MAX_BACKUP_ENTRIES = 5_000
-    const val MAX_STRING_VALUE_LENGTH = 8_192
+    const val MAX_STRING_VALUE_LENGTH = 64_000
 
     enum class PrefType(val wireName: String) {
         BOOLEAN("boolean"),
@@ -65,6 +65,9 @@ object PrefsGuardrails {
         "HIDDEN_APPS_SQ_SALT_2",
         "HIDDEN_APPS_SQ_HASH_3",
         "HIDDEN_APPS_SQ_SALT_3",
+        "FOCUS_MODE_MANUAL_ACTIVE",
+        "FOCUS_MODE_MANUAL_END_MILLIS",
+        "FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS",
         SCHEMA_VERSION_KEY,
         SwipeSideMigration.DONE_KEY,
     )
@@ -114,6 +117,8 @@ object PrefsGuardrails {
             "IS_SHORTCUT_SWIPE_LEFT",
             "IS_SHORTCUT_SWIPE_RIGHT",
             "FOCUS_MODE_ENABLED",
+            "FOCUS_MODE_SCHEDULES_ENABLED",
+            "FOCUS_MODE_MANUAL_ACTIVE",
             "DOUBLE_TAP_TO_LOCK",
             SwipeSideMigration.DONE_KEY,
         ).forEach { put(it, PrefType.BOOLEAN) }
@@ -135,6 +140,7 @@ object PrefsGuardrails {
             "NOTES_TITLE_ALIGNMENT",
             "CLOCK_FONT_WEIGHT",
             "HOME_APPS_FONT_WEIGHT",
+            "FOCUS_MODE_HOLD_SECONDS",
             SCHEMA_VERSION_KEY,
         ).forEach { put(it, PrefType.INT) }
 
@@ -144,6 +150,8 @@ object PrefsGuardrails {
             "SHARE_SHOWN_TIME",
             "SCREEN_TIME_LAST_UPDATED",
             "LAUNCHER_RESTART_TIMESTAMP",
+            "FOCUS_MODE_MANUAL_END_MILLIS",
+            "FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS",
         ).forEach { put(it, PrefType.LONG) }
 
         // Floats
@@ -190,6 +198,7 @@ object PrefsGuardrails {
             "CALENDAR_APP_PACKAGE",
             "CALENDAR_APP_USER",
             "CALENDAR_APP_CLASS_NAME",
+            "FOCUS_MODE_SCHEDULES",
             "HIDDEN_APPS_PIN_HASH",
             "HIDDEN_APPS_PIN_SALT",
             "HIDDEN_APPS_SQ_HASH_1",

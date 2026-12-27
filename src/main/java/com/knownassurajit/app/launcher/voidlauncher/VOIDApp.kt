@@ -9,6 +9,7 @@ import com.knownassurajit.app.launcher.voidlauncher.data.NoteRepository
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
 import com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager
 import com.knownassurajit.app.launcher.voidlauncher.helper.AppLifecycleState
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeScheduler
 import com.knownassurajit.app.launcher.voidlauncher.helper.PrivateSpaceHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetCacheManager
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,10 @@ class VOIDApp : Application(), DefaultLifecycleObserver {
         appScope.launch {
             runCatching { NoteRepository.get(appContext).warmUp() }
                 .onFailure { Log.w(TAG, "note_repo_warmup_failed reason=${it.javaClass.simpleName}") }
+        }
+        appScope.launch {
+            runCatching { FocusModeScheduler.syncAndSchedule(appContext) }
+                .onFailure { Log.w(TAG, "focus_schedule_warmup_failed reason=${it.javaClass.simpleName}") }
         }
     }
 

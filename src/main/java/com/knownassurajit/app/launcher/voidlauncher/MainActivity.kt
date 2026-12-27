@@ -352,6 +352,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshFromPrefs()
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeScheduler.syncAndSchedule(this@MainActivity)
+        }
         lifecycleScope.launch { com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager.syncCache(this@MainActivity) }
     }
 

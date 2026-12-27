@@ -134,6 +134,7 @@ import com.knownassurajit.app.launcher.voidlauncher.data.font.fontAvailability
 import com.knownassurajit.app.launcher.voidlauncher.data.font.stateOf
 import com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager
 import com.knownassurajit.app.launcher.voidlauncher.helper.FeatureAvailability
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeScheduler
 import com.knownassurajit.app.launcher.voidlauncher.helper.FontRepository
 import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsSecurityQuestion
@@ -405,10 +406,11 @@ fun SettingsScreen(
     }
 
     if (showFocusEnableGuide) {
+        val holdSec = prefs.focusModeHoldSeconds
         AlertDialog(
             onDismissRequest = { showFocusEnableGuide = false },
             title = { Text(stringResource(R.string.focus_enable_guide_title)) },
-            text = { Text(stringResource(R.string.focus_enable_guide_body)) },
+            text = { Text(stringResource(R.string.focus_enable_guide_body, holdSec)) },
             dismissButton = {
                 TextButton(onClick = { showFocusEnableGuide = false }) {
                     Text(stringResource(R.string.cancel))
@@ -418,8 +420,9 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         showFocusEnableGuide = false
-                        focusModeEnabled = true
-                        prefs.focusModeEnabled = true
+                        prefs.startFocusModeManually()
+                        FocusModeScheduler.syncAndSchedule(context)
+                        focusModeEnabled = prefs.focusModeEnabled
                         onEnterFocusMode()
                     }
                 ) {
@@ -1067,7 +1070,7 @@ fun SettingsScreen(
                                 )
                             }
 
-                            // ── Features & Focus Mode ──
+                            // ── Features (Panels) ──
                             SettingsGroupKey.FEATURES -> {
                                 if (isSearching) SettingsGroupHeader(stringResource(R.string.settings_group_features))
                                 FeaturesSection(
@@ -1077,13 +1080,17 @@ fun SettingsScreen(
                                     onEnableNotesChange = { enableNotes = it; prefs.enableNotes = it },
                                     notesTitleAlignment = notesTitleAlignment,
                                     onNotesTitleAlignmentChange = { notesTitleAlignment = it; prefs.notesTitleAlignment = it },
-                                    focusModeEnabled = focusModeEnabled,
-                                    onRequestEnableFocusMode = { showFocusEnableGuide = true },
-                                    onDisableFocusMode = {
-                                        focusModeEnabled = false
-                                        prefs.focusModeEnabled = false
-                                    },
                                     snackbarHostState = snackbarHostState
+                                )
+                            }
+
+                            // ── Focus mode (dedicated screen) ──
+                            SettingsGroupKey.FOCUS_MODE -> {
+                                if (isSearching) SettingsGroupHeader(stringResource(R.string.settings_group_focus))
+                                FocusModeConfigContent(
+                                    prefs = prefs,
+                                    onEnterFocusMode = onEnterFocusMode,
+                                    onRequestEnableFocusMode = { showFocusEnableGuide = true },
                                 )
                             }
 
@@ -1246,6 +1253,7 @@ internal enum class SettingsGroupKey {
     APP_DRAWER,
     GESTURES,
     FEATURES,
+    FOCUS_MODE,
     PRIVACY,
     BACKUP,
     PERMISSIONS,
@@ -1471,9 +1479,16 @@ private fun evaluateSettingsSearch(
         stringResource(R.string.swipe_action_widgets),
         stringResource(R.string.swipe_action_notes),
         stringResource(R.string.settings_notes_title_alignment),
-        stringResource(R.string.settings_group_focus),
+    )
+    val focusTitle = stringResource(R.string.settings_group_focus)
+    val focusTerms = listOf(
         stringResource(R.string.settings_focus_mode),
         stringResource(R.string.settings_focus_mode_subtitle),
+        stringResource(R.string.focus_schedules_section),
+        stringResource(R.string.focus_add_schedule),
+        stringResource(R.string.focus_hold_duration_title),
+        stringResource(R.string.focus_mode_repeat),
+        stringResource(R.string.focus_mode_custom),
     )
     val privacyTitle = stringResource(R.string.settings_group_privacy)
     val privacyTerms = filterPrivacySearchTerms(
@@ -1553,6 +1568,11 @@ private fun evaluateSettingsSearch(
                 group = SettingsGroupKey.FEATURES,
                 primaries = listOf(featuresTitle),
                 related = featuresTerms,
+            ),
+            SettingsSearchEntry(
+                group = SettingsGroupKey.FOCUS_MODE,
+                primaries = listOf(focusTitle),
+                related = focusTerms,
             ),
             SettingsSearchEntry(
                 group = SettingsGroupKey.PRIVACY,
@@ -2047,9 +2067,6 @@ private fun FeaturesSection(
     onEnableNotesChange: (Boolean) -> Unit,
     notesTitleAlignment: Int,
     onNotesTitleAlignmentChange: (Int) -> Unit,
-    focusModeEnabled: Boolean,
-    onRequestEnableFocusMode: () -> Unit,
-    onDisableFocusMode: () -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
     val context = LocalContext.current
@@ -2103,20 +2120,6 @@ private fun FeaturesSection(
         }
     }
     SettingsSection(stringResource(R.string.settings_section_panels), rows)
-    SettingsSection(
-        title = stringResource(R.string.settings_group_focus),
-        items = listOf {
-            SettingToggleItem(
-                title = stringResource(R.string.settings_focus_mode),
-                subtitle = stringResource(R.string.settings_focus_mode_subtitle),
-                icon = { Icon(Icons.Default.CenterFocusStrong, contentDescription = null) },
-                checked = focusModeEnabled,
-                onCheckedChange = { enabled ->
-                    if (enabled) onRequestEnableFocusMode() else onDisableFocusMode()
-                }
-            )
-        }
-    )
 }
 
 @Composable
@@ -2128,6 +2131,7 @@ private fun settingsGroupTitle(group: SettingsGroupKey): String = stringResource
         SettingsGroupKey.APP_DRAWER -> R.string.settings_group_app_drawer
         SettingsGroupKey.GESTURES -> R.string.gestures
         SettingsGroupKey.FEATURES -> R.string.settings_group_features
+        SettingsGroupKey.FOCUS_MODE -> R.string.settings_group_focus
         SettingsGroupKey.PRIVACY -> R.string.settings_group_privacy
         SettingsGroupKey.BACKUP -> R.string.settings_group_backup
         SettingsGroupKey.PERMISSIONS -> R.string.permissions
@@ -2204,8 +2208,16 @@ private fun SettingsHubSection(
                 SettingActionItem(
                     title = stringResource(R.string.settings_group_features),
                     subtitle = stringResource(R.string.settings_hub_features_sub),
-                    icon = { Icon(Icons.Default.CenterFocusStrong, contentDescription = null) },
+                    icon = { Icon(Icons.Default.Widgets, contentDescription = null) },
                     onClick = { onOpenGroup(SettingsGroupKey.FEATURES) }
+                )
+            },
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.settings_group_focus),
+                    subtitle = stringResource(R.string.settings_hub_focus_sub),
+                    icon = { Icon(Icons.Default.CenterFocusStrong, contentDescription = null) },
+                    onClick = { onOpenGroup(SettingsGroupKey.FOCUS_MODE) }
                 )
             },
             {

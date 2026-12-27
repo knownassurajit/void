@@ -98,6 +98,7 @@ import com.knownassurajit.app.launcher.voidlauncher.data.HomeAppsCap
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
 import com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager
 import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeScheduler
 import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeReorderHelper
@@ -433,7 +434,8 @@ fun HomeScreen(
                 TextButton(
                     onClick = {
                         showExitFocusDialog = false
-                        prefs.focusModeEnabled = false
+                        prefs.exitFocusModeManually()
+                        FocusModeScheduler.syncAndSchedule(context)
                         onHomeAppsChanged()
                     }
                 ) {
@@ -859,6 +861,7 @@ private fun ColumnScope.HomeAppsSection(
         HomeFooterBlock(
             batteryLevel = state.batteryLevel,
             focusModeEnabled = state.focusModeEnabled,
+            focusModeHoldSeconds = state.focusModeHoldSeconds,
             onLockScreen = onLockScreen,
             onRequestExitFocus = onRequestExitFocus
         )
@@ -871,6 +874,7 @@ private fun ColumnScope.HomeAppsSection(
 private fun HomeFooterBlock(
     batteryLevel: Int,
     focusModeEnabled: Boolean,
+    focusModeHoldSeconds: Int,
     onLockScreen: () -> Unit,
     onRequestExitFocus: () -> Unit
 ) {
@@ -885,6 +889,7 @@ private fun HomeFooterBlock(
         BatteryLabel(batteryLevel)
         FooterControls(
             focusModeEnabled = focusModeEnabled,
+            focusModeHoldSeconds = focusModeHoldSeconds,
             onLockScreen = onLockScreen,
             onRequestExitFocus = onRequestExitFocus
         )
@@ -907,6 +912,7 @@ private fun BatteryLabel(batteryLevel: Int) {
 @Composable
 private fun FooterControls(
     focusModeEnabled: Boolean,
+    focusModeHoldSeconds: Int,
     onLockScreen: () -> Unit,
     onRequestExitFocus: () -> Unit
 ) {
@@ -914,6 +920,7 @@ private fun FooterControls(
     val scope = rememberCoroutineScope()
     var holdProgress by remember { mutableFloatStateOf(0f) }
     val onExitLatest = rememberUpdatedState(onRequestExitFocus)
+    val holdTargetMs = remember(focusModeHoldSeconds) { focusModeHoldSeconds.coerceAtLeast(1) * 1_000L }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -935,15 +942,15 @@ private fun FooterControls(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(32.dp)
-                    .pointerInput(Unit) {
+                    .pointerInput(holdTargetMs) {
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false)
                             val start = System.currentTimeMillis()
                             val ticker = scope.launch {
                                 while (true) {
                                     val elapsed = System.currentTimeMillis() - start
-                                    holdProgress = FocusModeHelper.holdProgress(elapsed)
-                                    if (FocusModeHelper.shouldPromptExit(elapsed)) {
+                                    holdProgress = FocusModeHelper.holdProgress(elapsed, holdTargetMs)
+                                    if (FocusModeHelper.shouldPromptExit(elapsed, holdTargetMs)) {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         onExitLatest.value()
                                         break
@@ -971,7 +978,7 @@ private fun FooterControls(
                 }
                 Icon(
                     imageVector = Icons.Outlined.CenterFocusStrong,
-                    contentDescription = stringResource(R.string.focus_exit_button),
+                    contentDescription = stringResource(R.string.focus_exit_button, focusModeHoldSeconds),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (holdProgress > 0f) 0.9f else 0.55f),
                     modifier = Modifier.size(18.dp)
                 )

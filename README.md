@@ -11,7 +11,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Android-green?style=flat-square&logo=android" alt="Platform">
   <img src="https://img.shields.io/badge/Min%20SDK-26%20(Oreo)-blue?style=flat-square" alt="Min SDK">
-  <img src="https://img.shields.io/badge/Target%20SDK-36%20(Android%2016)-blue?style=flat-square" alt="Target SDK">
+  <img src="https://img.shields.io/badge/Target%20SDK-37-blue?style=flat-square" alt="Target SDK">
   <img src="https://img.shields.io/badge/Language-Kotlin-purple?style=flat-square&logo=kotlin" alt="Language">
   <img src="https://img.shields.io/badge/UI-Jetpack_Compose-orange?style=flat-square&logo=jetpack-compose" alt="UI">
   <img src="https://img.shields.io/badge/License-GPLv3-red?style=flat-square" alt="License">
@@ -36,12 +36,12 @@
 - **Material 3 Expressive**: Expressive theme, motion, shapes and type; segmented Settings and Notes; connected button groups.
 - **Deep Android 15 Integration**: Full support for Private Space, allowing you to access hidden and secure apps directly from the drawer.
 - **Hidden Apps with 4-Digit PIN**: Long-press any app in the App Library to hide it (separate from Private Space) behind a salted 4-digit PIN with security-question recovery (3 questions; at least 1 required). Hidden apps stay suppressed on Home and in the App Library until unhidden from **Settings → Privacy & hidden apps**.
-- **Focus Mode**: Jumps straight to the Home screen and hides the App Library and launcher Settings while keeping your configured left/right swipe panels, notification bar, calls, alarms, and reminders accessible. Hold the Focus Mode icon next to the Lock icon in the Home footer for 10 seconds to exit.
+- **Focus Mode & Weekly Scheduler**: Dedicated **Settings → Focus mode** screen with live status, configurable hold-to-exit duration (5/10/15/30 s), universal manual toggle (merges with today's upcoming schedule, resets at `00:00:00`, or runs indefinitely when schedules are off), weekly overview strip, and multiple Repeat or Custom per-day `HH:MM:SS` schedules (24-hour wheel picker, overnight windows, exact-alarm fallback, reboot rescheduling, and JSON backup). Jumps straight to Home and hides the App Library and launcher Settings while keeping side-swipe panels, notification bar, calls, alarms, and reminders accessible.
 - **Double Tap to Lock**: Double-tap empty space on Home (or tap the footer Lock icon) to lock via Accessibility Service (`GLOBAL_ACTION_LOCK_SCREEN`, preserving biometrics on API 28+) with Device Admin fallback on API 26–27.
 - **Digital Wellbeing**: Screen time and unlock counts are integrated directly into the home screen for at-a-glance awareness.
 - **Fluid Gestures**: Swipe up for apps, swipe down for the in-app notification list (toggle in Settings), and custom left/right actions. Panels move the way you swipe: swipe right and the panel slides in from the left edge, swipe up and the drawer rises from the bottom, while Home follows your finger and moves the same way underneath. Letting go after 56 dp or a quick flick opens it, moving back cancels it, swipes that start right at a screen edge work, and an app set as a swipe action opens at once while Home carries the swipe on, pushed aside and dimmed (Android 11 and earlier also slide the app in from the same side). Motion uses Material 3 spring physics that the animation-speed setting scales. The system back gesture (Android 14+) shows the Material predictive-back preview on every screen, and a swipe inside a screen toward its edge also leaves it (56 dp or a quick flick). See [`docs/architecture/motion.md`](docs/architecture/motion.md).
 - **Modern UI**: Built with 100% Jetpack Compose and Material 3. Choose from 36 launcher fonts in a searchable picker: six bundled families that work offline (Google Sans default, DM Sans, Geist, Inter, Manrope, Plus Jakarta Sans), 29 Google Fonts families downloaded on demand by Google Play services (Poppins, Work Sans, Karla, Raleway, Inconsolata, Roboto, Source Serif 4, and more), and the system font. See [`docs/features/fonts.md`](docs/features/fonts.md).
-- **Searchable Settings Hub**: Clean hub linking to dedicated sub-pages (Appearance, Home, App drawer, Gestures, Features & Focus mode, Privacy & hidden apps, Backup & restore, Permissions), with global search and JSON configuration import/export.
+- **Searchable Settings Hub**: Clean hub linking to dedicated sub-pages (Appearance, Home, App drawer, Gestures, Features, Focus mode, Privacy & hidden apps, Backup & restore, Permissions), with global search and JSON configuration import/export.
 
 ---
 
@@ -69,7 +69,7 @@ VOID Launcher leverages the latest Android development stack for maximum perform
 
 - **UI Framework**: [Jetpack Compose](https://developer.android.com/compose) with [Material 3](https://m3.material.io/).
 - **Programming Language**: 100% Kotlin.
-- **State Management**: Clean Architecture with Fragments/Single-Activity and shared `MainViewModel` using Kotlin Coroutines and Flow.
+- **State Management**: The main UI uses Compose Navigation through `MainActivity`, with state managed by ViewModels, Kotlin Coroutines, and Flow.
 - **Intelligence**: Integrated with **ML Kit GenAI** for on-device notification processing.
 - **Background Tasks**: Powered by `WorkManager` for reliable, low-impact operations like wallpaper updates.
 - **Persistence**: `SharedPreferences` (guarded with schema versioning, type-safe reads, an automatic recovery snapshot, and explicit Android backup/device-transfer rules) plus validated JSON import/export for launcher configuration.
@@ -81,7 +81,7 @@ VOID Launcher leverages the latest Android development stack for maximum perform
 ### Prerequisites
 - **Android Studio Koala** (or newer)
 - **JDK 17** or **JDK 21**
-- **Android SDK Platform 36**
+- **Android SDK Platform 37**
 
 ### Building from Source
 
@@ -127,13 +127,13 @@ Three workflows cover the branch pipeline, each scoped to a single concern:
 
 | File | Trigger | Purpose |
 |---|---|---|
-| `.github/workflows/ci-cd.yml` | push to `develop`/`master`, PRs targeting `master` | develop/master pipeline (see below) |
+| `.github/workflows/ci-cd.yml` | push to `develop`/`master`, PRs targeting either branch | develop/master pipeline (see below) |
 | `.github/workflows/stage.yml` | push to `stage` | debug build → GitHub pre-release (unchanged, split out verbatim from the old `build.yml`) |
 
 **`ci-cd.yml` jobs:**
-- **`test`** — `testDebugUnitTest` + `lintDebug`, containerized (`eclipse-temurin:17-jdk-jammy`). Runs on every push to `develop`/`master` and on every pull request targeting `master`.
-- **`debug-release`** (push to `develop` only, needs `test`) — re-runs tests/lint, then builds and uploads a debug APK as a GitHub pre-release tagged `develop-v$version-$run_number`.
-- **`pr-summary`** (pull requests targeting `master`, needs `test`) — re-runs checks and posts a `$GITHUB_STEP_SUMMARY` plus a sticky PR comment with test/lint results and a changelog preview since the last stable release tag.
+- **`test`** — `testDebugUnitTest` + `lintDebug`, containerized (`eclipse-temurin:17-jdk-jammy`). Runs on every push to `develop`/`master` and on every pull request targeting either branch.
+- **`debug-release`** (push to `develop` only, needs `test`) — after the test job passes, builds and uploads a debug APK as a GitHub pre-release tagged `develop-v$version-$run_number`.
+- **`pr-summary`** (pull requests targeting `develop` or `master`, needs `test`) — re-runs checks and posts a `$GITHUB_STEP_SUMMARY` plus a sticky PR comment with test/lint results and a changelog preview since the last stable release tag.
 - **`stable-release`** (push to `master` only, needs `test`) — **the single release path**: unit tests + lint, `assembleRelease` + `bundleRelease`, signs via `r0adkll/sign-android-release@v1` (the only signing step — no unused keystore-decode step), renames to `void-release-v$version.{apk,aab}`, creates/pushes a `release/void/$version` branch for rollback tracking, publishes a GitHub stable release tagged `v$version`, and optionally publishes to the Google Play internal track.
 
 Jobs run inside `container: image: eclipse-temurin:17-jdk-jammy`; each job installs `unzip`/`curl`/`git` via `apt-get` and sets up the Android SDK with `android-actions/setup-android@v3` before invoking Gradle.

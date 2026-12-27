@@ -19,10 +19,10 @@
 
 | Job | Trigger | Purpose |
 |---|---|---|
-| `test` | push to develop/master, PRs into master | unit tests + lint |
-| `dependency-review` | PRs | high-severity advisory gate |
+| `test` | push to develop/master, PRs into develop/master | unit tests + lint |
+| `dependency-review` | PRs into develop/master | high-severity advisory gate |
 | `debug-release` | push to develop | debug APK pre-release |
-| `pr-summary` | PRs into master | sticky CI comment |
+| `pr-summary` | PRs into develop/master | sticky CI comment |
 | `stable-release` | push to master | signed APK/AAB, GitHub release, optional Play internal |
 
 Actions are SHA-pinned. Default workflow permissions are `contents: read`.

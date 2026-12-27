@@ -6,6 +6,11 @@ import android.util.Log
 import android.view.Gravity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusEvaluation
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusRuntimeState
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusSchedule
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusScheduleCodec
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusScheduleEngine
 import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsSecurityQuestion
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
@@ -53,6 +58,7 @@ data class HomescreenPreferences(
     val homeAppsFontWeight: Int = HomeStyle.DEFAULT_APP_WEIGHT,
     val homeSidePaddingDp: Float = HomeStyle.DEFAULT_SIDE_PADDING_DP,
     val focusModeEnabled: Boolean = false,
+    val focusModeHoldSeconds: Int = FocusScheduleEngine.DEFAULT_HOLD_SECONDS,
     val doubleTapToLockEnabled: Boolean = false
 )
 
@@ -168,6 +174,12 @@ class Prefs private constructor(context: Context) {
     private val WIDGET_POSITIONS = "WIDGET_POSITIONS"
     private val PRIVATE_SPACE_ICON_COLOR = "PRIVATE_SPACE_ICON_COLOR"
     private val FOCUS_MODE_ENABLED = "FOCUS_MODE_ENABLED"
+    private val FOCUS_MODE_SCHEDULES = "FOCUS_MODE_SCHEDULES"
+    private val FOCUS_MODE_SCHEDULES_ENABLED = "FOCUS_MODE_SCHEDULES_ENABLED"
+    private val FOCUS_MODE_HOLD_SECONDS = "FOCUS_MODE_HOLD_SECONDS"
+    private val FOCUS_MODE_MANUAL_ACTIVE = "FOCUS_MODE_MANUAL_ACTIVE"
+    private val FOCUS_MODE_MANUAL_END_MILLIS = "FOCUS_MODE_MANUAL_END_MILLIS"
+    private val FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS = "FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS"
     private val DOUBLE_TAP_TO_LOCK = "DOUBLE_TAP_TO_LOCK"
     private val HIDDEN_APPS_PIN_HASH = "HIDDEN_APPS_PIN_HASH"
     private val HIDDEN_APPS_PIN_SALT = "HIDDEN_APPS_PIN_SALT"
@@ -297,6 +309,12 @@ class Prefs private constructor(context: Context) {
         HOME_APPS_FONT_WEIGHT,
         HOME_SIDE_PADDING_DP,
         FOCUS_MODE_ENABLED,
+        FOCUS_MODE_SCHEDULES,
+        FOCUS_MODE_SCHEDULES_ENABLED,
+        FOCUS_MODE_HOLD_SECONDS,
+        FOCUS_MODE_MANUAL_ACTIVE,
+        FOCUS_MODE_MANUAL_END_MILLIS,
+        FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS,
         DOUBLE_TAP_TO_LOCK,
         HIDDEN_APPS
     )
@@ -603,6 +621,7 @@ class Prefs private constructor(context: Context) {
             homeAppsFontWeight = homeAppsFontWeight,
             homeSidePaddingDp = homeSidePaddingDp,
             focusModeEnabled = focusModeEnabled,
+            focusModeHoldSeconds = focusModeHoldSeconds,
             doubleTapToLockEnabled = doubleTapToLockEnabled
         )
         return result
@@ -870,12 +889,111 @@ class Prefs private constructor(context: Context) {
             emitHomescreenPrefs()
         }
 
+    /** Effective Focus Mode state combining manual mode and active weekly schedules. */
     var focusModeEnabled: Boolean
-        get() = safeBoolean(FOCUS_MODE_ENABLED, false)
+        get() = evaluateFocusMode().isActive
         set(value) {
-            prefs.edit(commit = true) { putBoolean(FOCUS_MODE_ENABLED, value) }
+            if (value) startFocusModeManually() else exitFocusModeManually()
+        }
+
+    var focusModeSchedulesEnabled: Boolean
+        get() = safeBoolean(FOCUS_MODE_SCHEDULES_ENABLED, false)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(FOCUS_MODE_SCHEDULES_ENABLED, value) }
             emitHomescreenPrefs()
         }
+
+    var focusModeHoldSeconds: Int
+        get() = FocusScheduleEngine.coerceHoldSeconds(
+            safeInt(FOCUS_MODE_HOLD_SECONDS, FocusScheduleEngine.DEFAULT_HOLD_SECONDS)
+        )
+        set(value) {
+            val coerced = FocusScheduleEngine.coerceHoldSeconds(value)
+            prefs.edit(commit = true) { putInt(FOCUS_MODE_HOLD_SECONDS, coerced) }
+            emitHomescreenPrefs()
+        }
+
+    var focusModeSchedules: List<FocusSchedule>
+        get() = FocusScheduleCodec.decode(safeStringNullable(FOCUS_MODE_SCHEDULES))
+        set(value) {
+            prefs.edit(commit = true) { putString(FOCUS_MODE_SCHEDULES, FocusScheduleCodec.encode(value)) }
+            emitHomescreenPrefs()
+        }
+
+    private fun readFocusRuntimeState(): FocusRuntimeState {
+        // One-time seamless bridge for installs that enabled legacy FOCUS_MODE_ENABLED before schedules existed.
+        val legacyEnabled = safeBoolean(FOCUS_MODE_ENABLED, false)
+        val hasManualKey = prefs.contains(FOCUS_MODE_MANUAL_ACTIVE)
+        val manualActive = if (hasManualKey) safeBoolean(FOCUS_MODE_MANUAL_ACTIVE, false) else legacyEnabled
+        val endRaw = safeLong(FOCUS_MODE_MANUAL_END_MILLIS, 0L)
+        return FocusRuntimeState(
+            manualActive = manualActive,
+            manualEndMillis = endRaw.takeIf { it > 0L },
+            suppressedUntilMillis = safeLong(FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS, 0L),
+        )
+    }
+
+    private fun writeFocusRuntimeState(state: FocusRuntimeState, effectiveActive: Boolean) {
+        prefs.edit(commit = true) {
+            putBoolean(FOCUS_MODE_MANUAL_ACTIVE, state.manualActive)
+            putLong(FOCUS_MODE_MANUAL_END_MILLIS, state.manualEndMillis ?: 0L)
+            putLong(FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS, state.suppressedUntilMillis)
+            putBoolean(FOCUS_MODE_ENABLED, effectiveActive)
+        }
+        emitHomescreenPrefs()
+    }
+
+    fun evaluateFocusMode(nowMillis: Long = System.currentTimeMillis()): FocusEvaluation =
+        FocusScheduleEngine.evaluate(
+            state = readFocusRuntimeState(),
+            schedules = focusModeSchedules,
+            schedulesEnabled = focusModeSchedulesEnabled,
+            nowMillis = nowMillis,
+        )
+
+    fun syncFocusRuntimeState(nowMillis: Long = System.currentTimeMillis()): FocusEvaluation {
+        val current = readFocusRuntimeState()
+        val evaluation = FocusScheduleEngine.evaluate(
+            state = current,
+            schedules = focusModeSchedules,
+            schedulesEnabled = focusModeSchedulesEnabled,
+            nowMillis = nowMillis,
+        )
+        val prevEffective = safeBoolean(FOCUS_MODE_ENABLED, false)
+        if (evaluation.cleanedState != current || prevEffective != evaluation.isActive) {
+            writeFocusRuntimeState(evaluation.cleanedState, evaluation.isActive)
+        }
+        return evaluation
+    }
+
+    fun startFocusModeManually(nowMillis: Long = System.currentTimeMillis()): FocusEvaluation {
+        val next = FocusScheduleEngine.startManual(
+            schedules = focusModeSchedules,
+            schedulesEnabled = focusModeSchedulesEnabled,
+            nowMillis = nowMillis,
+        )
+        val evaluation = FocusScheduleEngine.evaluate(
+            state = next,
+            schedules = focusModeSchedules,
+            schedulesEnabled = focusModeSchedulesEnabled,
+            nowMillis = nowMillis,
+        )
+        writeFocusRuntimeState(evaluation.cleanedState, evaluation.isActive)
+        return evaluation
+    }
+
+    fun exitFocusModeManually(nowMillis: Long = System.currentTimeMillis()): FocusEvaluation {
+        val current = evaluateFocusMode(nowMillis)
+        val next = FocusScheduleEngine.exitManual(current, nowMillis)
+        val evaluation = FocusScheduleEngine.evaluate(
+            state = next,
+            schedules = focusModeSchedules,
+            schedulesEnabled = focusModeSchedulesEnabled,
+            nowMillis = nowMillis,
+        )
+        writeFocusRuntimeState(evaluation.cleanedState, evaluation.isActive)
+        return evaluation
+    }
 
     var doubleTapToLockEnabled: Boolean
         get() = safeBoolean(DOUBLE_TAP_TO_LOCK, false)
