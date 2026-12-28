@@ -563,4 +563,17 @@
     <string name="settings_hub_privacy_sub">Hidden apps and 4-digit PIN</string>
     <string name="settings_hub_backup_sub">Export or restore configuration</string>
     <string name="settings_hub_permissions_sub">System access and default launcher</string>
+
+    <!-- Native system integrations -->
+    <string name="screen_time_today_app">Today: %1$s</string>
+    <string name="screen_time_private_space_note">Screen time unavailable — Android isolates Private Space usage</string>
+    <string name="notifications_dnd_active">Do Not Disturb active</string>
+    <string name="notifications_dnd_manage">Manage</string>
+    <string name="notifications_reply_hint">Reply…</string>
+    <string name="notifications_send">Send</string>
+    <string name="focus_dnd_sync_title">Sync with Do Not Disturb</string>
+    <string name="focus_dnd_sync_subtitle">Automatically enable priority DND during Focus mode and restore it when exiting</string>
+    <string name="focus_dnd_access_required">Grant Do Not Disturb access to let Focus mode sync system DND</string>
+    <string name="default_launcher_active">VOID is your default launcher</string>
+    <string name="default_launcher_set_prompt">Tap to set VOID as your default home app</string>
 </resources>

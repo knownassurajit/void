@@ -8,6 +8,9 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -42,7 +45,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.LauncherCallbacksMonitor
 import com.knownassurajit.app.launcher.voidlauncher.helper.NotificationService
+import com.knownassurajit.app.launcher.voidlauncher.helper.PrivateSpaceHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.SystemPanelHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.getUserHandleFromString
 import com.knownassurajit.app.launcher.voidlauncher.helper.openCalendar
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.homeSwipeGate
@@ -65,64 +72,14 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.shouldPopPanel
 
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.util.Log
-
-/**
- * Best-effort access to the hidden `StatusBarManager.expandNotificationsPanel` method.
- * The class and method are on Android's non-SDK greylist and may be blocked on
- * `targetSdk` 28+. We cache the result of the first lookup so we don't repeatedly
- * pay the reflection cost — and so a single failure permanently disables the path
- * instead of spamming the log on every gesture.
- */
-private object StatusBarPanelOpener {
-    private const val TAG = "StatusBarPanelOpener"
-
-    @Volatile private var resolved = false
-    @Volatile private var method: java.lang.reflect.Method? = null
-
-    fun expandNotificationsPanel(context: Context) {
-        if (!resolved) synchronized(this) {
-            if (!resolved) {
-                method = try {
-                    @Suppress("PrivateApi")
-                    Class.forName("android.app.StatusBarManager")
-                        .getMethod("expandNotificationsPanel")
-                } catch (t: Throwable) {
-                    Log.w(TAG, "StatusBarManager.expandNotificationsPanel unavailable: ${t.javaClass.simpleName}")
-                    null
-                }
-                resolved = true
-            }
-        }
-        val m = method ?: return
-        try {
-            m.invoke(context.getSystemService("statusbar"))
-        } catch (t: Throwable) {
-            Log.w(TAG, "expandNotificationsPanel invoke failed: ${t.javaClass.simpleName}")
-        }
-    }
-}
 
 /** Real top system inset: status bar + cutout when visible, cutout only when hidden/Focus Mode. */
 val LocalFixedStatusBarHeight = compositionLocalOf<Dp> { 0.dp }
 
 class MainActivity : ComponentActivity() {
-    private val appReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            context?.let { ctx ->
-                lifecycleScope.launch {
-                    com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager.syncCache(ctx)
-                }
-                lifecycleScope.launch {
-                    com.knownassurajit.app.launcher.voidlauncher.helper.WidgetCacheManager.refresh(ctx)
-                }
-            }
-        }
-    }
+    private lateinit var launcherCallbacksMonitor: LauncherCallbacksMonitor
 
     private val viewModel: MainUiViewModel by viewModels()
     private val mainViewModel: MainViewModel by viewModels()
@@ -134,15 +91,26 @@ class MainActivity : ComponentActivity() {
             com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager.initializeCache(this@MainActivity)
         }
 
-        val pkgFilter = IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addAction(Intent.ACTION_PACKAGE_CHANGED)
-            addDataScheme("package")
-        }
-        // Registered once (it used to be registered twice, so every package change synced the cache twice).
-        // Package broadcasts come from the system, which still reaches a non-exported receiver.
-        androidx.core.content.ContextCompat.registerReceiver(this, appReceiver, pkgFilter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Native LauncherApps.Callback + profile availability monitor on a dedicated HandlerThread.
+        launcherCallbacksMonitor = LauncherCallbacksMonitor(
+            context = this,
+            onAppsChanged = {
+                lifecycleScope.launch {
+                    com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager.syncCache(this@MainActivity)
+                }
+                lifecycleScope.launch {
+                    com.knownassurajit.app.launcher.voidlauncher.helper.WidgetCacheManager.refresh(this@MainActivity)
+                }
+            },
+            onProfilesChanged = {
+                lifecycleScope.launch {
+                    PrivateSpaceHelper.refreshState(
+                        this@MainActivity,
+                        com.knownassurajit.app.launcher.voidlauncher.data.Prefs.get(this@MainActivity),
+                    )
+                }
+            },
+        ).also { it.start() }
 
         enableEdgeToEdge()
         setContent {
@@ -182,6 +150,21 @@ class MainActivity : ComponentActivity() {
                 val motion = rememberVoidMotionScheme(uiState.animationSpeed)
                 val predictiveBackEdgeMarginPx = with(density) { VoidDimens.predictiveBackEdgeMargin.toPx() }
 
+                // Redirect straight to Home when Focus Mode activates (including scheduled starts)
+                // or if a restricted route is ever entered/restored while Focus Mode is active.
+                var previousFocusMode by remember { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(uiState.focusModeEnabled, currentRoute) {
+                    if (FocusModeHelper.shouldNavigateHomeForFocusMode(
+                            previousFocusMode = previousFocusMode,
+                            focusModeEnabled = uiState.focusModeEnabled,
+                            currentRoute = currentRoute,
+                        )
+                    ) {
+                        navController.popBackStack(HomeRoute, inclusive = false)
+                    }
+                    previousFocusMode = uiState.focusModeEnabled
+                }
+
                 // Settings writes its preferences straight to Prefs, so Home reads them again whenever
                 // Settings is left: by its own back arrow, the Back key, TalkBack, a swipe or the
                 // system back gesture (which no longer passes through a callback of the screen).
@@ -214,7 +197,7 @@ class MainActivity : ComponentActivity() {
                                             val change = event.changes.firstOrNull() ?: break
                                             totalY += change.position.y - change.previousPosition.y
                                             if (totalY > 120f) {
-                                                StatusBarPanelOpener.expandNotificationsPanel(this@MainActivity)
+                                                SystemPanelHelper.expandNotifications(this@MainActivity)
                                                 break
                                             }
                                             if (!change.pressed) break
@@ -276,7 +259,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onOpenNotifications = {
-                                    StatusBarPanelOpener.expandNotificationsPanel(this@MainActivity)
+                                    SystemPanelHelper.expandNotifications(this@MainActivity)
                                 },
                                 onOpenNotificationSummary = { navController.navigate(NotificationSummaryRoute) { launchSingleTop = true } },
                                 onOpenWidgets = { navController.navigate(WidgetsRoute) { launchSingleTop = true } },
@@ -297,7 +280,11 @@ class MainActivity : ComponentActivity() {
                                 onAppClick = { app ->
                                     mainViewModel.selectedApp(app, com.knownassurajit.app.launcher.voidlauncher.data.Constants.FLAG_LAUNCH_APP)
                                 },
-                                onOpenSettings = { navController.navigate(SettingsRoute) { launchSingleTop = true } },
+                                onOpenSettings = {
+                                    if (!uiState.focusModeEnabled) {
+                                        navController.navigate(SettingsRoute) { launchSingleTop = true }
+                                    }
+                                },
                                 onOpenWidgets = { navController.navigate(WidgetsRoute) { launchSingleTop = true } },
                                 privateSpacePlacement = uiState.privateSpacePlacement
                             )
@@ -352,6 +339,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshFromPrefs()
+        viewModel.refreshScreenTime(force = true)
         lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeScheduler.syncAndSchedule(this@MainActivity)
         }
@@ -360,7 +348,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        unregisterReceiver(appReceiver)
+        if (::launcherCallbacksMonitor.isInitialized) {
+            launcherCallbacksMonitor.stop()
+        }
     }
 
     private fun launchHomeApp(app: HomeApp) {

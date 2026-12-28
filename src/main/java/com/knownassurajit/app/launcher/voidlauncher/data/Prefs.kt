@@ -180,6 +180,8 @@ class Prefs private constructor(context: Context) {
     private val FOCUS_MODE_MANUAL_ACTIVE = "FOCUS_MODE_MANUAL_ACTIVE"
     private val FOCUS_MODE_MANUAL_END_MILLIS = "FOCUS_MODE_MANUAL_END_MILLIS"
     private val FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS = "FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS"
+    private val FOCUS_MODE_SYNC_DND = "FOCUS_MODE_SYNC_DND"
+    private val FOCUS_MODE_PREV_INTERRUPTION_FILTER = "FOCUS_MODE_PREV_INTERRUPTION_FILTER"
     private val DOUBLE_TAP_TO_LOCK = "DOUBLE_TAP_TO_LOCK"
     private val HIDDEN_APPS_PIN_HASH = "HIDDEN_APPS_PIN_HASH"
     private val HIDDEN_APPS_PIN_SALT = "HIDDEN_APPS_PIN_SALT"
@@ -315,6 +317,7 @@ class Prefs private constructor(context: Context) {
         FOCUS_MODE_MANUAL_ACTIVE,
         FOCUS_MODE_MANUAL_END_MILLIS,
         FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS,
+        FOCUS_MODE_SYNC_DND,
         DOUBLE_TAP_TO_LOCK,
         HIDDEN_APPS
     )
@@ -918,6 +921,28 @@ class Prefs private constructor(context: Context) {
         set(value) {
             prefs.edit(commit = true) { putString(FOCUS_MODE_SCHEDULES, FocusScheduleCodec.encode(value)) }
             emitHomescreenPrefs()
+        }
+
+    var focusModeSyncDnd: Boolean
+        get() = safeBoolean(FOCUS_MODE_SYNC_DND, false)
+        set(value) {
+            prefs.edit(commit = true) { putBoolean(FOCUS_MODE_SYNC_DND, value) }
+            emitHomescreenPrefs()
+        }
+
+    var focusModePrevInterruptionFilter: Int?
+        get() {
+            val raw = safeInt(FOCUS_MODE_PREV_INTERRUPTION_FILTER, -1)
+            return if (raw > 0) raw else null
+        }
+        set(value) {
+            prefs.edit(commit = true) {
+                if (value != null && value > 0) {
+                    putInt(FOCUS_MODE_PREV_INTERRUPTION_FILTER, value)
+                } else {
+                    remove(FOCUS_MODE_PREV_INTERRUPTION_FILTER)
+                }
+            }
         }
 
     private fun readFocusRuntimeState(): FocusRuntimeState {

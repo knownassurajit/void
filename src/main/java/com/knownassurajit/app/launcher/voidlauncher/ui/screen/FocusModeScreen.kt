@@ -69,6 +69,7 @@ import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
 import com.knownassurajit.app.launcher.voidlauncher.helper.DayWindow
 import com.knownassurajit.app.launcher.voidlauncher.helper.FocusActiveReason
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusDndSync
 import com.knownassurajit.app.launcher.voidlauncher.helper.FocusEvaluation
 import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeScheduler
 import com.knownassurajit.app.launcher.voidlauncher.helper.FocusSchedule
@@ -108,6 +109,8 @@ fun FocusModeConfigContent(
     var schedules by remember { mutableStateOf(prefs.focusModeSchedules) }
     var schedulesEnabled by remember { mutableStateOf(prefs.focusModeSchedulesEnabled) }
     var holdSeconds by remember { mutableIntStateOf(prefs.focusModeHoldSeconds) }
+    var syncDnd by remember { mutableStateOf(prefs.focusModeSyncDnd) }
+    var hasDndAccess by remember { mutableStateOf(FocusDndSync.hasPolicyAccess(context)) }
     var exactAlarmGranted by remember { mutableStateOf(FocusModeScheduler.canUseExactAlarm(context)) }
     var editingSchedule by remember { mutableStateOf<FocusSchedule?>(null) }
     var pendingDelete by remember { mutableStateOf<FocusSchedule?>(null) }
@@ -121,6 +124,8 @@ fun FocusModeConfigContent(
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         exactAlarmGranted = FocusModeScheduler.canUseExactAlarm(context)
+        hasDndAccess = FocusDndSync.hasPolicyAccess(context)
+        syncDnd = prefs.focusModeSyncDnd
         schedules = prefs.focusModeSchedules
         schedulesEnabled = prefs.focusModeSchedulesEnabled
         holdSeconds = prefs.focusModeHoldSeconds
@@ -162,6 +167,37 @@ fun FocusModeConfigContent(
                         prefs.exitFocusModeManually()
                         FocusModeScheduler.syncAndSchedule(context)
                         nowMillis = System.currentTimeMillis()
+                    }
+                },
+            )
+        },
+    )
+
+    SettingsSection(
+        title = null,
+        items = listOf {
+            SettingToggleItem(
+                title = stringResource(R.string.focus_dnd_sync_title),
+                subtitle = stringResource(
+                    if (syncDnd && !hasDndAccess) R.string.focus_dnd_access_required
+                    else R.string.focus_dnd_sync_subtitle
+                ),
+                icon = { Icon(Icons.Outlined.Timer, contentDescription = null) },
+                checked = syncDnd,
+                onCheckedChange = { enabled ->
+                    if (enabled && !FocusDndSync.hasPolicyAccess(context)) {
+                        syncDnd = true
+                        prefs.focusModeSyncDnd = true
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    } else {
+                        syncDnd = enabled
+                        prefs.focusModeSyncDnd = enabled
+                        FocusModeScheduler.syncAndSchedule(context)
                     }
                 },
             )

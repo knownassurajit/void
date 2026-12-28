@@ -142,7 +142,9 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.PrivateSpaceHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.ScreenLockHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.SearchRanker
+import com.knownassurajit.app.launcher.voidlauncher.helper.defaultLauncherIntent
 import com.knownassurajit.app.launcher.voidlauncher.helper.getAppsList
+import com.knownassurajit.app.launcher.voidlauncher.helper.isDefaultLauncher
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.FontPicker
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.HomePreviewContent
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.PinDialogMode
@@ -261,6 +263,25 @@ fun SettingsScreen(
     var showVerifyCurrentPinForReset by remember { mutableStateOf(false) }
     var activeResetQuestion by remember { mutableStateOf<HiddenAppsSecurityQuestion?>(null) }
     var hasPrivacyPin by remember { mutableStateOf(prefs.hasHiddenAppsPin) }
+    var isDefaultHome by remember { mutableStateOf(context.isDefaultLauncher()) }
+    val defaultLauncherPrompt = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        isDefaultHome = context.isDefaultLauncher()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        isDefaultHome = context.isDefaultLauncher()
+    }
+    val openDefaultLauncherPicker: () -> Unit = {
+        runCatching {
+            defaultLauncherPrompt.launch(context.defaultLauncherIntent())
+        }.onFailure {
+            context.startSafely(
+                Intent(android.provider.Settings.ACTION_HOME_SETTINGS),
+                fallback = Intent(android.provider.Settings.ACTION_SETTINGS)
+            )
+        }
+    }
     var privacyUnlocked by remember { mutableStateOf(false) }
     var hiddenAppsList by remember { mutableStateOf<List<AppModel>>(emptyList()) }
     var pendingImport by remember { mutableStateOf<ConfigImportResult.Success?>(null) }
@@ -701,14 +722,12 @@ fun SettingsScreen(
                             items = listOf {
                                 SettingActionItem(
                                     title = stringResource(R.string.change_default_launcher),
-                                    subtitle = stringResource(R.string.manage_default_home_settings),
+                                    subtitle = stringResource(
+                                        if (isDefaultHome) R.string.default_launcher_active
+                                        else R.string.default_launcher_set_prompt
+                                    ),
                                     icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                                    onClick = {
-                                        context.startSafely(
-                                            Intent(android.provider.Settings.ACTION_HOME_SETTINGS),
-                                            fallback = Intent(android.provider.Settings.ACTION_SETTINGS)
-                                        )
-                                    }
+                                    onClick = openDefaultLauncherPicker
                                 )
                             }
                         )
@@ -735,14 +754,12 @@ fun SettingsScreen(
                                     items = listOf {
                                         SettingActionItem(
                                             title = stringResource(R.string.change_default_launcher),
-                                            subtitle = stringResource(R.string.manage_default_home_settings),
+                                            subtitle = stringResource(
+                                                if (isDefaultHome) R.string.default_launcher_active
+                                                else R.string.default_launcher_set_prompt
+                                            ),
                                             icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                                            onClick = {
-                                                context.startSafely(
-                                                    Intent(android.provider.Settings.ACTION_HOME_SETTINGS),
-                                                    fallback = Intent(android.provider.Settings.ACTION_SETTINGS)
-                                                )
-                                            }
+                                            onClick = openDefaultLauncherPicker
                                         )
                                     }
                                 )
@@ -2406,6 +2423,9 @@ private fun importErrorStringRes(error: ConfigImportError): Int = when (error) {
 @Composable
 private fun PermissionsSection() {
     val context = LocalContext.current
+    val roleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { }
     val appDetails = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
         .setData(Uri.fromParts("package", context.packageName, null))
     fun action(titleRes: Int, bodyRes: Int, icon: ImageVector, intent: () -> Intent, fallback: Intent? = null): @Composable () -> Unit = {
@@ -2430,9 +2450,20 @@ private fun PermissionsSection() {
             action(R.string.perm_accessibility, R.string.perm_accessibility_body, Icons.Default.Lock, {
                 Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
             }),
-            action(R.string.perm_default_home, R.string.perm_default_home_body, Icons.Default.Home, {
-                Intent(android.provider.Settings.ACTION_HOME_SETTINGS)
-            }),
+            {
+                SettingActionItem(
+                    title = stringResource(R.string.perm_default_home),
+                    subtitle = stringResource(R.string.perm_default_home_body),
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    onClick = {
+                        runCatching {
+                            roleLauncher.launch(context.defaultLauncherIntent())
+                        }.onFailure {
+                            context.startSafely(Intent(android.provider.Settings.ACTION_HOME_SETTINGS))
+                        }
+                    }
+                )
+            },
             action(R.string.perm_query_apps, R.string.perm_query_apps_body, Icons.Default.Apps, { Intent(appDetails) }),
             action(R.string.perm_widgets, R.string.perm_widgets_body, Icons.Default.Widgets, { Intent(appDetails) }),
             action(

@@ -42,4 +42,77 @@ class FocusModeHelperTest {
         assertEquals(summary, FocusModeHelper.effectiveSwipeTarget(summary, focusModeEnabled = true))
         assertEquals(SwipeTarget.Notifications, FocusModeHelper.effectiveSwipeTarget(SwipeTarget.Notifications, focusModeEnabled = true))
     }
+
+    @Test
+    fun shouldNavigateHomeForFocusMode_redirectsOnScheduledStartAndRestrictedRoutes() {
+        // Transition false -> true forces Home from any open panel/screen.
+        listOf(
+            NavRouteKind.AppDrawer,
+            NavRouteKind.Settings,
+            NavRouteKind.Widgets,
+            NavRouteKind.Notes,
+            NavRouteKind.NotificationSummary,
+            NavRouteKind.NotificationPanel,
+        ).forEach { route ->
+            assertTrue(
+                "Expected redirect from $route on activation",
+                FocusModeHelper.shouldNavigateHomeForFocusMode(
+                    previousFocusMode = false,
+                    focusModeEnabled = true,
+                    currentRoute = route,
+                ),
+            )
+        }
+        assertFalse(
+            FocusModeHelper.shouldNavigateHomeForFocusMode(
+                previousFocusMode = false,
+                focusModeEnabled = true,
+                currentRoute = NavRouteKind.Home,
+            ),
+        )
+
+        // While already active, restricted routes still redirect to Home, while allowed panels stay open.
+        assertTrue(
+            FocusModeHelper.shouldNavigateHomeForFocusMode(
+                previousFocusMode = true,
+                focusModeEnabled = true,
+                currentRoute = NavRouteKind.AppDrawer,
+            ),
+        )
+        assertTrue(
+            FocusModeHelper.shouldNavigateHomeForFocusMode(
+                previousFocusMode = true,
+                focusModeEnabled = true,
+                currentRoute = NavRouteKind.Settings,
+            ),
+        )
+        assertFalse(
+            FocusModeHelper.shouldNavigateHomeForFocusMode(
+                previousFocusMode = true,
+                focusModeEnabled = true,
+                currentRoute = NavRouteKind.Widgets,
+            ),
+        )
+        assertFalse(
+            FocusModeHelper.shouldNavigateHomeForFocusMode(
+                previousFocusMode = true,
+                focusModeEnabled = true,
+                currentRoute = NavRouteKind.Notes,
+            ),
+        )
+        assertFalse(
+            FocusModeHelper.shouldNavigateHomeForFocusMode(
+                previousFocusMode = true,
+                focusModeEnabled = true,
+                currentRoute = NavRouteKind.NotificationSummary,
+            ),
+        )
+        assertFalse(
+            FocusModeHelper.shouldNavigateHomeForFocusMode(
+                previousFocusMode = false,
+                focusModeEnabled = false,
+                currentRoute = NavRouteKind.Settings,
+            ),
+        )
+    }
 }

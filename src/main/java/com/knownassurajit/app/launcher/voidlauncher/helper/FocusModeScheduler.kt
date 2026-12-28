@@ -33,6 +33,7 @@ object FocusModeScheduler {
         val appContext = context.applicationContext
         val prefs = Prefs.get(appContext)
         val evaluation = prefs.syncFocusRuntimeState(nowMillis)
+        FocusDndSync.apply(appContext, evaluation.isActive)
         val alarmManager = appContext.getSystemService(AlarmManager::class.java) ?: return evaluation
 
         val triggerAt = evaluation.nextTransitionMillis

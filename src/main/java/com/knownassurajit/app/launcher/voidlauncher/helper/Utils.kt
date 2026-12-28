@@ -204,10 +204,7 @@ fun getUserHandleFromString(context: Context, userHandleString: String): UserHan
     return android.os.Process.myUserHandle()
 }
 
-fun isVoidDefault(context: Context): Boolean {
-    val launcherPackageName = getDefaultLauncherPackage(context)
-    return BuildConfig.APPLICATION_ID == launcherPackageName
-}
+fun isVoidDefault(context: Context): Boolean = context.isDefaultLauncher()
 
 fun getDefaultLauncherPackage(context: Context): String {
     val intent = Intent()
@@ -227,17 +224,8 @@ fun openSearch(context: Context) {
     context.startActivity(intent)
 }
 
-@SuppressLint("WrongConstant", "PrivateApi")
 fun expandNotificationDrawer(context: Context) {
-    // Source: https://stackoverflow.com/a/51132142
-    try {
-        val statusBarService = context.getSystemService("statusbar")
-        val statusBarManager = Class.forName("android.app.StatusBarManager")
-        val method = statusBarManager.getMethod("expandNotificationsPanel")
-        method.invoke(statusBarService)
-    } catch (e: Exception) {
-        e.printStackTrace()
-    }
+    SystemPanelHelper.expandNotifications(context)
 }
 
 fun openDialerApp(context: Context) {

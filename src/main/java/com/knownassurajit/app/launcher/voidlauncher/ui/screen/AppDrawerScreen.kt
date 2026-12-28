@@ -101,6 +101,8 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.PrivateSpaceHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.SearchRanker
 import com.knownassurajit.app.launcher.voidlauncher.helper.ToggleOutcome
 import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetCacheManager
+import com.knownassurajit.app.launcher.voidlauncher.helper.usageStats.ScreenTimeEngine
+import com.knownassurajit.app.launcher.voidlauncher.helper.usageStats.ScreenTimeRepository
 import com.knownassurajit.app.launcher.voidlauncher.helper.deletePinnedShortcut
 import com.knownassurajit.app.launcher.voidlauncher.helper.showToast
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.PinDialogMode
@@ -698,8 +700,12 @@ private fun AppContextMenuSheet(
         )
     }
     var shortcuts by remember(target) { mutableStateOf<List<ShortcutInfo>>(emptyList()) }
+    val screenTimeSnapshot by ScreenTimeRepository.snapshot.collectAsStateWithLifecycle()
 
     LaunchedEffect(target) {
+        if (!target.isPrivateProfile) {
+            launch(Dispatchers.IO) { ScreenTimeRepository.refresh(context, force = false) }
+        }
         if (!WidgetCacheManager.hasLoadedFlow.value) {
             launch(Dispatchers.IO) { WidgetCacheManager.warmUp(context) }
         }
@@ -765,6 +771,12 @@ private fun AppContextMenuSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                    Text(
+                        text = stringResource(R.string.screen_time_private_space_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 } else {
                     Text(
                         text = target.app.appPackage,
@@ -773,6 +785,18 @@ private fun AppContextMenuSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (screenTimeSnapshot.permissionGranted && target.app !is AppModel.PinnedShortcut) {
+                        val todayUsage = screenTimeSnapshot.usageMillisFor(target.app.appPackage)
+                        Text(
+                            text = stringResource(
+                                R.string.screen_time_today_app,
+                                ScreenTimeEngine.formatDuration(todayUsage),
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
             }
 

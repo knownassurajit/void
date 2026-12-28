@@ -9,12 +9,12 @@ import android.os.BatteryManager
 import android.view.Gravity
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import android.app.usage.UsageStatsManager
 import com.knownassurajit.app.launcher.voidlauncher.data.HomeAppsCap
 import com.knownassurajit.app.launcher.voidlauncher.data.HomescreenPreferences
 import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeScheduler
 import com.knownassurajit.app.launcher.voidlauncher.helper.FocusScheduleEngine
 import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.usageStats.ScreenTimeRepository
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeTextColor
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
@@ -203,12 +203,22 @@ class MainUiViewModel(application: Application) : AndroidViewModel(application) 
         // Load prefs
         refreshFromPrefs()
 
-        // Load screen time and refresh periodically
-        loadScreenTime()
+        // Load screen time from the shared UsageEvents repository and refresh periodically while active
+        viewModelScope.launch {
+            ScreenTimeRepository.snapshot.collect { snap ->
+                if (snap.label.isNotBlank()) {
+                    _uiState.update { it.copy(screenTime = snap.label) }
+                }
+            }
+        }
+        refreshScreenTime(force = true)
         viewModelScope.launch {
             while (isActive) {
                 delay(60_000L)
-                loadScreenTime()
+                val pm = appContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+                if (pm?.isInteractive != false) {
+                    refreshScreenTime(force = false)
+                }
             }
         }
 
@@ -285,47 +295,9 @@ class MainUiViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.withHomescreenPreferences(hsPrefs).copy(homeApps = apps) }
     }
 
-    private fun loadScreenTime() {
+    fun refreshScreenTime(force: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val appOps = appContext.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
-                val mode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    appOps.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), appContext.packageName)
-                } else {
-                    @Suppress("DEPRECATION")
-                    appOps.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), appContext.packageName)
-                }
-                if (mode != android.app.AppOpsManager.MODE_ALLOWED) {
-                    _uiState.update { it.copy(screenTime = "Screen time: Permission required") }
-                    return@launch
-                }
-
-                val usageStatsManager = getApplication<android.app.Application>().getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-                val calendar = java.util.Calendar.getInstance()
-                calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
-                calendar.set(java.util.Calendar.MINUTE, 0)
-                calendar.set(java.util.Calendar.SECOND, 0)
-                
-                val stats = usageStatsManager.queryUsageStats(
-                    UsageStatsManager.INTERVAL_DAILY,
-                    calendar.timeInMillis,
-                    System.currentTimeMillis()
-                )
-                
-                val totalMillis = stats
-                    .filter { it.packageName != appContext.packageName }
-                    .sumOf { it.totalTimeInForeground }
-                if (totalMillis > 0) {
-                    val hours = totalMillis / (1000 * 60 * 60)
-                    val minutes = (totalMillis / (1000 * 60)) % 60
-                    val text = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
-                    _uiState.update { it.copy(screenTime = "Screen time: $text") }
-                } else {
-                    _uiState.update { it.copy(screenTime = "Screen time: None") }
-                }
-            } catch (_: Exception) {
-                _uiState.update { it.copy(screenTime = "Screen time: Data unavailable") }
-            }
+            ScreenTimeRepository.refresh(appContext, force = force)
         }
     }
 

@@ -37,4 +37,20 @@ object FocusModeHelper {
             else -> target
         }
     }
+
+    /**
+     * Returns true when the launcher must immediately return to Home for Focus Mode:
+     * - On any transition into Focus Mode (`false -> true`) regardless of the currently open screen.
+     * - Whenever Focus Mode is already active and the user is on a restricted route (`AppDrawer` or `Settings`).
+     */
+    fun shouldNavigateHomeForFocusMode(
+        previousFocusMode: Boolean?,
+        focusModeEnabled: Boolean,
+        currentRoute: NavRouteKind?,
+    ): Boolean {
+        if (!focusModeEnabled || currentRoute == null || currentRoute == NavRouteKind.Home) return false
+        val justActivated = previousFocusMode == false
+        val onRestrictedRoute = currentRoute == NavRouteKind.AppDrawer || currentRoute == NavRouteKind.Settings
+        return justActivated || onRestrictedRoute
+    }
 }

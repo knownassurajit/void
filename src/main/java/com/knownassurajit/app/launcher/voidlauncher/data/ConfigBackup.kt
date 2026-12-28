@@ -68,6 +68,7 @@ object PrefsGuardrails {
         "FOCUS_MODE_MANUAL_ACTIVE",
         "FOCUS_MODE_MANUAL_END_MILLIS",
         "FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS",
+        "FOCUS_MODE_PREV_INTERRUPTION_FILTER",
         SCHEMA_VERSION_KEY,
         SwipeSideMigration.DONE_KEY,
     )
@@ -119,6 +120,7 @@ object PrefsGuardrails {
             "FOCUS_MODE_ENABLED",
             "FOCUS_MODE_SCHEDULES_ENABLED",
             "FOCUS_MODE_MANUAL_ACTIVE",
+            "FOCUS_MODE_SYNC_DND",
             "DOUBLE_TAP_TO_LOCK",
             SwipeSideMigration.DONE_KEY,
         ).forEach { put(it, PrefType.BOOLEAN) }
@@ -141,6 +143,7 @@ object PrefsGuardrails {
             "CLOCK_FONT_WEIGHT",
             "HOME_APPS_FONT_WEIGHT",
             "FOCUS_MODE_HOLD_SECONDS",
+            "FOCUS_MODE_PREV_INTERRUPTION_FILTER",
             SCHEMA_VERSION_KEY,
         ).forEach { put(it, PrefType.INT) }
 
