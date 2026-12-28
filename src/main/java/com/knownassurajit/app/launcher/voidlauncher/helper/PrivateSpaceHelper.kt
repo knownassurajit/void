@@ -7,13 +7,30 @@ import android.os.UserManager
 import android.util.Log
 import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.Collator
 
+data class PrivateSpaceSnapshot(
+    val isAvailable: Boolean = false,
+    val hasProfile: Boolean = false,
+    val isLocked: Boolean = true,
+    val apps: List<AppModel> = emptyList(),
+    val initialized: Boolean = false,
+)
+
 object PrivateSpaceHelper {
     private const val TAG = "PrivateSpaceHelper"
+
+    private val _stateFlow = MutableStateFlow(PrivateSpaceSnapshot())
+    val stateFlow: StateFlow<PrivateSpaceSnapshot> = _stateFlow.asStateFlow()
+
+    private val refreshMutex = Mutex()
 
     fun isAddEntry(app: AppModel): Boolean =
         PrivateSpaceUi.isAddEntryLabel(app.appLabel, (app as? AppModel.App)?.activityClassName)
@@ -24,7 +41,7 @@ object PrivateSpaceHelper {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
                 getPrivateSpaceProfile(context) != null
         } catch (e: Exception) {
-            Log.w(TAG, "private_space_support_check_failed reason=${e.javaClass.simpleName}")
+            Log.w(TAG, "Private Space support check failed", e)
             false
         }
     }
@@ -44,7 +61,7 @@ object PrivateSpaceHelper {
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "private_space_profile_resolve_failed reason=${e.javaClass.simpleName}")
+            Log.w(TAG, "Failed to resolve Private Space profile", e)
             null
         }
     }
@@ -70,13 +87,66 @@ object PrivateSpaceHelper {
             val um = context.getSystemService(Context.USER_SERVICE) as? UserManager
                 ?: return@withContext true
             um.isQuietModeEnabled(profile)
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.w(TAG, "quiet_mode_read_failed reason=${e.javaClass.simpleName}")
             true
         }
     }
+
+    /**
+     * Refreshes [stateFlow] off the main thread so UI surfaces never execute binder IPC during
+     * composition.
+     */
+    suspend fun refreshState(context: Context, prefs: Prefs): PrivateSpaceSnapshot =
+        withContext(Dispatchers.IO) {
+            refreshMutex.withLock {
+                val appContext = context.applicationContext
+                val osAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM &&
+                    FeatureAvailability.isPrivateSpaceAvailable(appContext)
+                if (!osAvailable) {
+                    val snapshot = PrivateSpaceSnapshot(
+                        isAvailable = false,
+                        hasProfile = false,
+                        isLocked = true,
+                        apps = emptyList(),
+                        initialized = true,
+                    )
+                    _stateFlow.value = snapshot
+                    return@withLock snapshot
+                }
+
+                val hasProfile = getPrivateSpaceProfile(appContext) != null
+                if (!hasProfile || !prefs.privateSpaceEnabled) {
+                    val snapshot = PrivateSpaceSnapshot(
+                        isAvailable = hasProfile,
+                        hasProfile = hasProfile,
+                        isLocked = true,
+                        apps = emptyList(),
+                        initialized = true,
+                    )
+                    _stateFlow.value = snapshot
+                    return@withLock snapshot
+                }
+
+                val locked = queryLocked(appContext)
+                val profileExists = locked != null
+                val isLocked = locked ?: true
+                val apps = if (!isLocked) {
+                    loadPrivateSpaceApps(appContext, prefs)
+                } else {
+                    emptyList()
+                }
+                val snapshot = PrivateSpaceSnapshot(
+                    isAvailable = profileExists,
+                    hasProfile = profileExists,
+                    isLocked = isLocked,
+                    apps = apps,
+                    initialized = true,
+                )
+                _stateFlow.value = snapshot
+                snapshot
+            }
+        }
 
     /**
      * Asks the system to flip quiet mode. `requestQuietModeEnabled` is a synchronous system_server
@@ -96,8 +166,6 @@ object PrivateSpaceHelper {
             )
             Log.i(TAG, "quiet_mode_requested requestedQuiet=$requestedQuiet outcome=$outcome")
             outcome
-        } catch (e: CancellationException) {
-            throw e
         } catch (_: SecurityException) {
             // Only the foreground default launcher may change quiet mode.
             Log.w(TAG, "quiet_mode_request_denied")
@@ -140,18 +208,14 @@ object PrivateSpaceHelper {
                             pApps.add(model)
                         }
                     }
-                } catch (e: CancellationException) {
-                    throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "private_space_profile_apps_failed reason=${e.javaClass.simpleName}")
+                    Log.w(TAG, "Failed loading apps for a profile", e)
                 }
             }
             pApps.sortWith(compareBy(collator) { it.appLabel })
             pApps
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
-            Log.w(TAG, "private_space_apps_load_failed reason=${e.javaClass.simpleName}")
+            Log.w(TAG, "loadPrivateSpaceApps failed", e)
             emptyList()
         }
     }

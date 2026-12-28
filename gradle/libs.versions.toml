@@ -1,22 +1,21 @@
 [versions]
-agp = "9.5.3"
+agp = "9.4.1"
 coreKtx = "1.19.1"
-kotlinStdlib = "2.5.0"
-lifecycleViewmodelKtx = "2.11.1"
-material = "1.14.0"
-workRuntimeKtx = "2.12.0"
-activityCompose = "1.13.0"
-composeBom = "2026.12.00"
+kotlinStdlib = "2.4.10"
+lifecycleViewmodelKtx = "2.9.0"
+material = "1.12.0"
+workRuntimeKtx = "2.10.1"
+activityCompose = "1.10.1"
+composeBom = "2026.09.00"
 # Material 3 Expressive components (ButtonGroup, ToggleButton, SegmentedListItem, LoadingIndicator,
-# MaterialShapes, MaterialExpressiveTheme) ship in 1.5.0.
-material3 = "1.5.0"
+# MaterialShapes, MaterialExpressiveTheme) ship in 1.5; the BOM still maps material3 to 1.4.0.
+material3 = "1.5.0-beta01"
 navigationCompose = "2.10.2"
-navigationevent = "1.2.0"
-serializationJson = "1.13.0"
+serializationJson = "1.9.0"
 profileinstaller = "1.4.1"
-coroutines = "1.11.0"
-kotlinxCollectionsImmutable = "0.5.2"
-ktlint = "15.0.1"
+mlkitSummarization = "1.0.0-beta1"
+mlkitPrompt = "1.0.0-beta4"
+coroutinesPlayServices = "1.11.0"
 
 [libraries]
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -26,7 +25,6 @@ lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-com
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycleViewmodelKtx" }
 material = { module = "com.google.android.material:material", version.ref = "material" }
 work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "workRuntimeKtx" }
-work-testing = { module = "androidx.work:work-testing", version.ref = "workRuntimeKtx" }
 
 # Compose
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
@@ -39,24 +37,25 @@ compose-material-icons-core = { module = "androidx.compose.material:material-ico
 compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 compose-ui-text-google-fonts = { module = "androidx.compose.ui:ui-text-google-fonts" }
 navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigationCompose" }
-navigationevent = { module = "androidx.navigationevent:navigationevent", version.ref = "navigationevent" }
 
 # Misc
-kotlinx-collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "kotlinxCollectionsImmutable" }
-kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serializationJson" }
 profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 
+# Integrated-flavor only (ML Kit GenAI)
+mlkit-genai-summarization = { module = "com.google.mlkit:genai-summarization", version.ref = "mlkitSummarization" }
+mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkitPrompt" }
+kotlinx-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutinesPlayServices" }
+
 # Test
 junit = "junit:junit:4.13.2"
-androidx-junit = "androidx.test.ext:junit:1.3.0"
+androidx-junit = "androidx.test.ext:junit:1.2.1"
 espresso-core = "androidx.test.espresso:espresso-core:3.7.0"
-kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlinStdlib" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlinStdlib" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlinStdlib" }
-ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }

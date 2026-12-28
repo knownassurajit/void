@@ -2,291 +2,176 @@ package com.knownassurajit.app.launcher.voidlauncher.helper
 
 import android.content.Context
 import android.os.Build
-import android.os.SystemClock
-import android.os.UserHandle
 import android.util.Log
 import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
-@Serializable
-internal data class CachedAppEntry(
-    val type: String = "",
-    val appLabel: String = "",
-    val appPackage: String = "",
-    val user: String = "",
-    val activityClassName: String? = null,
-    val isNew: Boolean = false,
-    val shortcutId: String = "",
-)
-
 object AppCacheManager {
-    private const val TAG = "AppCacheManager"
-    private const val CACHE_FILE_NAME = "apps_cache.json"
-    private const val CACHE_TEMP_FILE_NAME = "apps_cache.json.tmp"
-    const val DEFAULT_MIN_INTERVAL_MS = 5 * 60_000L
-
-    private val json = Json { ignoreUnknownKeys = true }
-    private val syncMutex = Mutex()
-
     private val _appCacheFlow = MutableStateFlow<List<AppModel>>(emptyList())
     val appCacheFlow: StateFlow<List<AppModel>> = _appCacheFlow.asStateFlow()
 
+    private const val TAG = "AppCacheManager"
+    private const val CACHE_FILE_NAME = "apps_cache.json"
+
+    private val syncMutex = Mutex()
     @Volatile
-    private var lastSyncedElapsedMs: Long = 0L
-
-    @Volatile
-    private var dirty: Boolean = false
-
-    @Volatile
-    internal var elapsedTimeProvider: () -> Long = { SystemClock.elapsedRealtime() }
-
-    @Volatile
-    internal var currentTimeMillisProvider: () -> Long = { System.currentTimeMillis() }
-
-    fun markDirty() {
-        dirty = true
-    }
-
-    internal fun shouldSync(
-        elapsedMs: Long,
-        minIntervalMs: Long = DEFAULT_MIN_INTERVAL_MS,
-        force: Boolean = false,
-    ): Boolean {
-        if (force || dirty) return true
-        val last = lastSyncedElapsedMs
-        if (last <= 0L) return true
-        val delta = elapsedMs - last
-        return delta < 0L || delta >= minIntervalMs
-    }
-
-    internal fun encodeEntries(entries: List<CachedAppEntry>): String = json.encodeToString(entries)
-
-    internal fun decodeEntries(jsonStr: String): List<CachedAppEntry> = json.decodeFromString<List<CachedAppEntry>>(jsonStr)
-
-    internal fun modelsToEntries(models: List<AppModel>): List<CachedAppEntry> =
-        models.map { app ->
-            when (app) {
-                is AppModel.App ->
-                    CachedAppEntry(
-                        type = "App",
-                        appLabel = app.appLabel,
-                        appPackage = app.appPackage,
-                        user = app.user.toString(),
-                        activityClassName = app.activityClassName,
-                        isNew = app.isNew,
-                    )
-                is AppModel.PinnedShortcut ->
-                    CachedAppEntry(
-                        type = "PinnedShortcut",
-                        appLabel = app.appLabel,
-                        appPackage = app.appPackage,
-                        user = app.user.toString(),
-                        shortcutId = app.shortcutId,
-                    )
-            }
-        }
-
-    internal fun entriesToModels(
-        entries: List<CachedAppEntry>,
-        sdkInt: Int = Build.VERSION.SDK_INT,
-        resolveUser: (String) -> UserHandle,
-    ): List<AppModel> =
-        entries.mapNotNull { entry ->
-            when (entry.type) {
-                "App" -> {
-                    val cleanClassName =
-                        entry.activityClassName
-                            ?.takeIf { it.isNotBlank() && it != "null" }
-                    AppModel.App(
-                        appLabel = entry.appLabel,
-                        appPackage = entry.appPackage,
-                        activityClassName = cleanClassName,
-                        user = resolveUser(entry.user),
-                        key = null,
-                        isNew = entry.isNew,
-                    )
-                }
-                "PinnedShortcut" -> {
-                    if (sdkInt >= Build.VERSION_CODES.O) {
-                        AppModel.PinnedShortcut(
-                            appLabel = entry.appLabel,
-                            appPackage = entry.appPackage,
-                            shortcutId = entry.shortcutId,
-                            user = resolveUser(entry.user),
-                            key = null,
-                        )
-                    } else {
-                        null
-                    }
-                }
-                else -> null
-            }
-        }
-
-    internal fun writeCacheFileAtomically(
-        filesDir: File,
-        payload: String,
-    ) {
-        val cacheFile = File(filesDir, CACHE_FILE_NAME)
-        val tempFile = File(filesDir, CACHE_TEMP_FILE_NAME)
-        tempFile.writeText(payload)
-        if (!tempFile.renameTo(cacheFile)) {
-            cacheFile.writeText(payload)
-            tempFile.delete()
-        }
-    }
-
-    internal fun recordSyncedForTest(elapsedMs: Long) {
-        lastSyncedElapsedMs = elapsedMs
-        dirty = false
-    }
-
-    internal fun resetForTest() {
-        lastSyncedElapsedMs = 0L
-        dirty = false
-        _appCacheFlow.value = emptyList()
-        elapsedTimeProvider = { SystemClock.elapsedRealtime() }
-        currentTimeMillisProvider = { System.currentTimeMillis() }
-    }
-
-    internal suspend fun initializeFromDirWith(
-        filesDir: File,
-        onLogWarn: (String) -> Unit = { msg -> Log.w(TAG, msg) },
-        onEntriesLoaded: suspend (List<CachedAppEntry>) -> Boolean,
-        onSyncFallback: suspend () -> Unit,
-    ): Boolean =
-        withContext(Dispatchers.IO) {
-            syncMutex.withLock {
-                var loadedFromCache = false
-                val cacheFile = File(filesDir, CACHE_FILE_NAME)
-                if (cacheFile.exists()) {
-                    try {
-                        val jsonStr = cacheFile.readText()
-                        if (jsonStr.isNotBlank()) {
-                            val entries = decodeEntries(jsonStr)
-                            if (onEntriesLoaded(entries)) {
-                                val ageMs = currentTimeMillisProvider() - cacheFile.lastModified()
-                                if (ageMs in 0 until DEFAULT_MIN_INTERVAL_MS && !dirty) {
-                                    lastSyncedElapsedMs = elapsedTimeProvider()
-                                }
-                                loadedFromCache = true
-                            }
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        onLogWarn("cache_init_failed reason=${e.javaClass.simpleName}")
-                    }
-                }
-                if (!loadedFromCache) {
-                    onSyncFallback()
-                }
-                loadedFromCache
-            }
-        }
-
-    internal suspend fun initializeFromDir(
-        filesDir: File,
-        sdkInt: Int = Build.VERSION.SDK_INT,
-        resolveUser: (String) -> UserHandle,
-        onLogWarn: (String) -> Unit = { msg -> Log.w(TAG, msg) },
-        onSyncFallback: suspend () -> Unit,
-    ): Boolean =
-        initializeFromDirWith(
-            filesDir = filesDir,
-            onLogWarn = onLogWarn,
-            onEntriesLoaded = { entries ->
-                val userCache = HashMap<String, UserHandle>()
-                val list =
-                    entriesToModels(entries, sdkInt) { userStr ->
-                        userCache.getOrPut(userStr) { resolveUser(userStr) }
-                    }
-                if (list.isNotEmpty()) {
-                    _appCacheFlow.value = list
-                    true
-                } else {
-                    false
-                }
-            },
-            onSyncFallback = onSyncFallback,
-        )
+    private var hasSynced = false
 
     suspend fun initializeCache(context: Context) {
-        val appContext = context.applicationContext ?: context
-        initializeFromDir(
-            filesDir = appContext.filesDir,
-            resolveUser = { userStr -> getUserHandleFromString(appContext, userStr) },
-            onSyncFallback = { syncLocked(appContext) },
-        )
-    }
-
-    internal suspend fun syncIfNeededWith(
-        minIntervalMs: Long = DEFAULT_MIN_INTERVAL_MS,
-        force: Boolean = false,
-        onSync: suspend () -> Unit,
-    ): Boolean =
+        val appContext = context.applicationContext
         withContext(Dispatchers.IO) {
             syncMutex.withLock {
-                if (!shouldSync(elapsedTimeProvider(), minIntervalMs, force)) {
-                    return@withLock false
-                }
-                onSync()
-                true
-            }
-        }
+                if (hasSynced) return@withLock
+                val cacheFile = File(appContext.filesDir, CACHE_FILE_NAME)
+                if (!cacheFile.exists()) return@withLock
+                try {
+                    val hiddenApps = Prefs.get(appContext).hiddenApps
+                    val jsonStr = cacheFile.readText()
+                    val jsonArray = JSONArray(jsonStr)
+                    val list = mutableListOf<AppModel>()
+                    for (i in 0 until jsonArray.length()) {
+                        val obj = jsonArray.getJSONObject(i)
+                        val type = obj.optString("type", "")
+                        val appPackage = obj.optString("appPackage", "")
+                        val userString = obj.optString("user", "")
+                        if (appPackage.isBlank()) continue
+                        if (HiddenAppsHelper.isHidden(appPackage, userString, hiddenApps)) continue
 
-    suspend fun syncIfNeeded(
-        context: Context,
-        minIntervalMs: Long = DEFAULT_MIN_INTERVAL_MS,
-        force: Boolean = false,
-    ) {
-        val appContext = context.applicationContext ?: context
-        syncIfNeededWith(minIntervalMs, force) {
-            syncLocked(appContext)
+                        if (type == "App") {
+                            val activityClassName = when {
+                                !obj.has("activityClassName") || obj.isNull("activityClassName") -> null
+                                else -> obj.optString("activityClassName").takeIf { it.isNotBlank() && it != "null" }
+                            }
+                            list.add(
+                                AppModel.App(
+                                    appLabel = obj.optString("appLabel", ""),
+                                    appPackage = appPackage,
+                                    activityClassName = activityClassName,
+                                    user = getUserHandleFromString(appContext, userString),
+                                    key = null,
+                                    isNew = obj.optBoolean("isNew", false)
+                                )
+                            )
+                        } else if (type == "PinnedShortcut" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            list.add(
+                                AppModel.PinnedShortcut(
+                                    appLabel = obj.optString("appLabel", ""),
+                                    appPackage = appPackage,
+                                    shortcutId = obj.optString("shortcutId", ""),
+                                    user = getUserHandleFromString(appContext, userString),
+                                    key = null
+                                )
+                            )
+                        }
+                    }
+                    _appCacheFlow.value = list
+                } catch (e: Exception) {
+                    Log.w(TAG, "cache_init_failed reason=${e.javaClass.simpleName}")
+                }
+            }
         }
     }
 
     suspend fun syncCache(context: Context) {
-        val appContext = context.applicationContext ?: context
+        val appContext = context.applicationContext
         withContext(Dispatchers.IO) {
             syncMutex.withLock {
-                syncLocked(appContext)
+                try {
+                    val prefs = Prefs.get(appContext)
+                    val hiddenApps = prefs.hiddenApps
+                    val freshApps: List<AppModel> = getAppsList(
+                        appContext,
+                        prefs,
+                        includeRegularApps = true,
+                        includeHiddenApps = false
+                    ).filterNot { app ->
+                        HiddenAppsHelper.isHidden(app.appPackage, app.user.toString(), hiddenApps)
+                    }
+
+                    val cacheFile = File(appContext.filesDir, CACHE_FILE_NAME)
+                    val previous = _appCacheFlow.value
+                    val unchanged = sameAppList(previous, freshApps)
+                    hasSynced = true
+                    if (unchanged && cacheFile.exists()) {
+                        return@withLock
+                    }
+                    if (!unchanged) {
+                        _appCacheFlow.value = freshApps
+                    }
+
+                    val jsonArray = JSONArray()
+                    freshApps.forEach { app ->
+                        val obj = JSONObject()
+                        obj.put("appLabel", app.appLabel)
+                        obj.put("appPackage", app.appPackage)
+                        obj.put("user", app.user.toString())
+                        when (app) {
+                            is AppModel.App -> {
+                                obj.put("type", "App")
+                                obj.put("activityClassName", app.activityClassName)
+                                obj.put("isNew", app.isNew)
+                            }
+                            is AppModel.PinnedShortcut -> {
+                                obj.put("type", "PinnedShortcut")
+                                obj.put("shortcutId", app.shortcutId)
+                            }
+                        }
+                        jsonArray.put(obj)
+                    }
+                    cacheFile.writeText(jsonArray.toString())
+                } catch (e: Exception) {
+                    Log.w(TAG, "cache_sync_failed reason=${e.javaClass.simpleName}")
+                }
             }
         }
     }
 
-    private suspend fun syncLocked(appContext: Context) {
-        try {
-            val prefs = Prefs.get(appContext)
-            val freshApps: List<AppModel> =
-                getAppsList(
-                    appContext,
-                    prefs,
-                    includeRegularApps = true,
-                    includeHiddenApps = false,
-                )
-            _appCacheFlow.value = freshApps
-            lastSyncedElapsedMs = elapsedTimeProvider()
-            dirty = false
-
-            val payload = encodeEntries(modelsToEntries(freshApps))
-            writeCacheFileAtomically(appContext.filesDir, payload)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "cache_sync_failed reason=${e.javaClass.simpleName}")
+    fun removePackageFromCache(packageName: String, userString: String) {
+        if (packageName.isBlank()) return
+        _appCacheFlow.update { current ->
+            current.filterNot { app ->
+                app.appPackage == packageName &&
+                    (userString.isBlank() || app.user.toString() == userString)
+            }
         }
+    }
+
+    fun removeShortcutFromCache(packageName: String, shortcutId: String, userString: String) {
+        if (packageName.isBlank() || shortcutId.isBlank()) return
+        _appCacheFlow.update { current ->
+            current.filterNot { app ->
+                app is AppModel.PinnedShortcut &&
+                    app.appPackage == packageName &&
+                    app.shortcutId == shortcutId &&
+                    (userString.isBlank() || app.user.toString() == userString)
+            }
+        }
+    }
+
+    internal fun sameAppList(previous: List<AppModel>, fresh: List<AppModel>): Boolean {
+        if (previous.size != fresh.size) return false
+        for (i in previous.indices) {
+            val a = previous[i]
+            val b = fresh[i]
+            if (a::class != b::class ||
+                a.id != b.id ||
+                a.appLabel != b.appLabel ||
+                a.isNew != b.isNew
+            ) {
+                return false
+            }
+        }
+        return true
     }
 }

@@ -200,4 +200,19 @@ class FontCatalogTest {
         assertEquals("a?b?", FontCatalog.loggableId("a.b/"))
         assertEquals(32, FontCatalog.loggableId("x".repeat(500)).length)
     }
+
+    @Test
+    fun modernSansAdditions_areSelectableGoogleFonts() {
+        val added = listOf(
+            "Public Sans", "IBM Plex Sans", "Source Sans 3", "Schibsted Grotesk",
+            "Onest", "Be Vietnam Pro", "Red Hat Text", "Archivo",
+            "Rubik", "Nunito Sans", "Mulish", "Libre Franklin"
+        )
+        added.forEach { name ->
+            val spec = FontCatalog.all.find { it.displayName == name }
+            assertNotNull("$name missing from catalog", spec)
+            assertEquals(FontSource.GoogleFonts, spec?.source)
+            assertEquals(FontKind.Sans, spec?.kind)
+        }
+    }
 }

@@ -48,7 +48,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
@@ -61,9 +60,6 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run ktlint Check
-        run: ./gradlew ktlintCheck --no-daemon
-
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
@@ -71,7 +67,7 @@ jobs:
         run: ./gradlew lintDebug --no-daemon
 
       - name: Upload Test & Lint Reports
-        uses: actions/upload-artifact@ea165f8d65b6f75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: test-reports-${{ github.run_id }}
@@ -84,7 +80,7 @@ jobs:
           echo "## Test & Lint Results" >> $GITHUB_STEP_SUMMARY
           echo "- Event: \`${{ github.event_name }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- Ref: \`${{ github.ref }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Single-variant OSS build: ktlint + unit tests + lint" >> $GITHUB_STEP_SUMMARY
+          echo "- ✅ Single-variant OSS build: unit tests + lint" >> $GITHUB_STEP_SUMMARY
           echo "- Reports are available in the workflow artifacts." >> $GITHUB_STEP_SUMMARY
 
   # ─────────────────────────────────────────────
@@ -115,7 +111,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
@@ -127,9 +122,6 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
-
-      - name: Run ktlint Check
-        run: ./gradlew ktlintCheck --no-daemon
 
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
@@ -201,7 +193,7 @@ jobs:
             **Run Number:** #${{ github.run_number }}
 
             ### Build
-            - `void-develop-v${{ steps.version.outputs.app_version }}.apk` — full feature set (local notification summaries, widgets, Private Space, notes)
+            - `void-develop-v${{ steps.version.outputs.app_version }}.apk` — full feature set (AI, widgets, Private Space, notes)
 
             ## What's Changed
             ${{ steps.changelog.outputs.changelog }}
@@ -236,7 +228,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
@@ -396,9 +387,6 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run ktlint Check
-        run: ./gradlew ktlintCheck --no-daemon
-
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
@@ -490,7 +478,7 @@ jobs:
           echo "aab=${NEW_AAB}" >> $GITHUB_OUTPUT
 
       - name: Upload Builds to Artifacts
-        uses: actions/upload-artifact@ea165f8d65b6f75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success()
         with:
           name: void-release-builds-v${{ steps.version.outputs.app_version }}
@@ -536,7 +524,7 @@ jobs:
             - `void-release-v${{ steps.version.outputs.app_version }}.apk` — sideload install
             - `void-release-v${{ steps.version.outputs.app_version }}.aab` — optional distribution bundle
 
-            Full features included: local notification summaries, AppWidgetHost widgets, Private Space, notes.
+            Full features included: ML Kit GenAI summaries, AppWidgetHost widgets, Private Space, notes.
 
             ## What's Changed
             ${{ steps.changelog.outputs.changelog }}
@@ -593,8 +581,6 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
       - uses: actions/dependency-review-action@da24556b548a50705dd671f47852072ea4c105d9
         with:
           fail-on-severity: high

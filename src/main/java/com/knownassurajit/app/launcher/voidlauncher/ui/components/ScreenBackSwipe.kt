@@ -23,15 +23,9 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.theme.PanelEdge
  * The way the finger moves to close a panel: along [axis], toward [sign] (`-1` is up or left,
  * `+1` is down or right). It is the physical direction and is not mirrored for right-to-left layouts.
  */
-internal data class DismissDirection(
-    val axis: SwipeAxis,
-    val sign: Int,
-) {
+internal data class DismissDirection(val axis: SwipeAxis, val sign: Int) {
     /** [dx] or [dy], whichever lies on [axis], positive when it points the way that closes the panel. */
-    fun along(
-        dx: Float,
-        dy: Float,
-    ): Float = sign * if (axis == SwipeAxis.Horizontal) dx else dy
+    fun along(dx: Float, dy: Float): Float = sign * if (axis == SwipeAxis.Horizontal) dx else dy
 }
 
 /**
@@ -39,13 +33,12 @@ internal data class DismissDirection(
  * one from the top, and so on. A panel with no edge ([PanelEdge.None], Settings) closes with a
  * swipe down, like the drawer.
  */
-internal fun dismissDirection(edge: PanelEdge): DismissDirection =
-    when (edge) {
-        PanelEdge.Left -> DismissDirection(SwipeAxis.Horizontal, -1)
-        PanelEdge.Right -> DismissDirection(SwipeAxis.Horizontal, 1)
-        PanelEdge.Top -> DismissDirection(SwipeAxis.Vertical, -1)
-        PanelEdge.Bottom, PanelEdge.None -> DismissDirection(SwipeAxis.Vertical, 1)
-    }
+internal fun dismissDirection(edge: PanelEdge): DismissDirection = when (edge) {
+    PanelEdge.Left -> DismissDirection(SwipeAxis.Horizontal, -1)
+    PanelEdge.Right -> DismissDirection(SwipeAxis.Horizontal, 1)
+    PanelEdge.Top -> DismissDirection(SwipeAxis.Vertical, -1)
+    PanelEdge.Bottom, PanelEdge.None -> DismissDirection(SwipeAxis.Vertical, 1)
+}
 
 /** What [BackSwipeRecognizer] makes of the pointer so far. */
 internal enum class BackSwipeStep {
@@ -56,7 +49,7 @@ internal enum class BackSwipeStep {
     Undecided,
 
     /** The axis is locked to the panel's own: this is the swipe. */
-    Tracking,
+    Tracking
 }
 
 /**
@@ -73,7 +66,7 @@ internal enum class BackSwipeStep {
 internal class BackSwipeRecognizer(
     private val direction: DismissDirection,
     private val slopPx: Float,
-    private val density: Float,
+    private val density: Float
 ) {
     private val axisLock = AxisLock(slopPx)
 
@@ -88,11 +81,7 @@ internal class BackSwipeRecognizer(
      * true when a child took the pointer, or when the system cancelled it (a cancel arrives as a
      * consumed release). Either way the swipe is not this panel's.
      */
-    fun onMove(
-        movementX: Float,
-        movementY: Float,
-        consumed: Boolean,
-    ): BackSwipeStep {
+    fun onMove(movementX: Float, movementY: Float, consumed: Boolean): BackSwipeStep {
         travelX += movementX
         travelY += movementY
         if (consumed) return BackSwipeStep.GiveUp
@@ -101,16 +90,13 @@ internal class BackSwipeRecognizer(
     }
 
     /** Whether releasing now, with the finger moving at [velocityX], [velocityY] px/s, closes the panel. */
-    fun shouldClose(
-        velocityX: Float,
-        velocityY: Float,
-    ): Boolean =
+    fun shouldClose(velocityX: Float, velocityY: Float): Boolean =
         axisLock.axis == direction.axis &&
             SwipeMath.shouldCommit(
                 direction.along(travelX, travelY),
                 direction.along(velocityX, velocityY),
                 slopPx,
-                density,
+                density
             )
 }
 
@@ -118,13 +104,12 @@ internal class BackSwipeRecognizer(
  * Gives screen readers a Dismiss action, the way to leave a panel without a gesture (TalkBack lists
  * it among the actions of the focused element).
  */
-fun Modifier.dismissAction(onDismiss: () -> Unit): Modifier =
-    semantics {
-        dismiss {
-            onDismiss()
-            true
-        }
+fun Modifier.dismissAction(onDismiss: () -> Unit): Modifier = semantics {
+    dismiss {
+        onDismiss()
+        true
     }
+}
 
 /**
  * Closes a panel with a swipe toward the edge it came from, and gives screen readers a Dismiss
@@ -144,15 +129,14 @@ fun Modifier.dismissAction(onDismiss: () -> Unit): Modifier =
 fun Modifier.screenBackSwipe(
     onBack: () -> Unit,
     enabled: Boolean = LocalContentSwipeToBack.current,
-    edge: PanelEdge = LocalPanelEdge.current,
+    edge: PanelEdge = LocalPanelEdge.current
 ): Modifier {
     val currentOnBack by rememberUpdatedState(onBack)
-    val swipe =
-        if (enabled) {
-            Modifier.pointerInput(edge) { detectBackSwipe(dismissDirection(edge)) { currentOnBack() } }
-        } else {
-            Modifier
-        }
+    val swipe = if (enabled) {
+        Modifier.pointerInput(edge) { detectBackSwipe(dismissDirection(edge)) { currentOnBack() } }
+    } else {
+        Modifier
+    }
     return dismissAction(onBack).then(swipe)
 }
 
@@ -166,10 +150,7 @@ fun Modifier.screenBackSwipe(
  * cancels it, which is what happens to a swipe that starts in the strip Android claims for its own
  * back gesture; that gesture then plays the predictive back animation.
  */
-private suspend fun PointerInputScope.detectBackSwipe(
-    direction: DismissDirection,
-    onBack: () -> Unit,
-) {
+private suspend fun PointerInputScope.detectBackSwipe(direction: DismissDirection, onBack: () -> Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val recognizer = BackSwipeRecognizer(direction, viewConfiguration.touchSlop, density)
@@ -178,12 +159,11 @@ private suspend fun PointerInputScope.detectBackSwipe(
         velocityTracker.addPosition(down.uptimeMillis, Offset.Zero)
         while (true) {
             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-            val step =
-                recognizer.onMove(
-                    movementX = change.position.x - change.previousPosition.x,
-                    movementY = change.position.y - change.previousPosition.y,
-                    consumed = change.isConsumed,
-                )
+            val step = recognizer.onMove(
+                movementX = change.position.x - change.previousPosition.x,
+                movementY = change.position.y - change.previousPosition.y,
+                consumed = change.isConsumed
+            )
             velocityTracker.addPosition(change.uptimeMillis, Offset(recognizer.travelX, recognizer.travelY))
             when (step) {
                 BackSwipeStep.GiveUp -> return@awaitEachGesture
