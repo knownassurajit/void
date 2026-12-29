@@ -70,4 +70,31 @@ class HomeReorderHelperTest {
         assertEquals(2, newIndex)
         assertEquals(listOf("B", "C", "A"), newList.map { it.id })
     }
+
+    @Test
+    fun applyDragCascadeByKey_preventsBounceBackJitterRightAfterSwap() {
+        val list = listOf(Item("A"), Item("B"), Item("C"))
+        val heightsByKey = list.associate { keyOf(it) to 100f }
+        // Just past 0.58 * 100 = 58px -> swaps A and B, remaining = 59 - 100 = -41px.
+        val (afterSwap, swappedIndex, remaining) = HomeReorderHelper.applyDragCascadeByKey(
+            list = list,
+            draggedIndex = 0,
+            dragY = 59f,
+            heightsByKey = heightsByKey,
+            keyOf = ::keyOf
+        )
+        assertEquals(1, swappedIndex)
+        assertEquals(listOf("B", "A", "C"), afterSwap.map { it.id })
+
+        // Small backward jitter (-5px) must NOT bounce B back over A because |-46| <= 58.
+        val (afterJitter, jitterIndex, _) = HomeReorderHelper.applyDragCascadeByKey(
+            list = afterSwap,
+            draggedIndex = swappedIndex,
+            dragY = remaining - 5f,
+            heightsByKey = heightsByKey,
+            keyOf = ::keyOf
+        )
+        assertEquals(1, jitterIndex)
+        assertEquals(listOf("B", "A", "C"), afterJitter.map { it.id })
+    }
 }

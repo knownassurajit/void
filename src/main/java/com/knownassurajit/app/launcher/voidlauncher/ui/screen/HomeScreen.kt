@@ -1,108 +1,110 @@
 package com.knownassurajit.app.launcher.voidlauncher.ui.screen
 
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.AlarmClock
-import android.provider.CalendarContract
 import android.provider.Settings
+import android.provider.CalendarContract
 import android.view.Gravity
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SheetValue
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
-import com.knownassurajit.app.launcher.voidlauncher.HomeApp
-import com.knownassurajit.app.launcher.voidlauncher.HomeClockState
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
+import com.knownassurajit.app.launcher.voidlauncher.BuildConfig
+import com.knownassurajit.app.launcher.voidlauncher.HomeApp
 import com.knownassurajit.app.launcher.voidlauncher.MainUiState
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
-import com.knownassurajit.app.launcher.voidlauncher.data.Constants
 import com.knownassurajit.app.launcher.voidlauncher.data.HomeAppSlot
 import com.knownassurajit.app.launcher.voidlauncher.data.HomeAppsCap
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
 import com.knownassurajit.app.launcher.voidlauncher.helper.AppCacheManager
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.FocusModeScheduler
+import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeLayoutHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.HomeReorderHelper
-import com.knownassurajit.app.launcher.voidlauncher.helper.getAppsList
-import com.knownassurajit.app.launcher.voidlauncher.helper.resolveActivityCompat
-import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSearchField
+import com.knownassurajit.app.launcher.voidlauncher.helper.ScreenLockHelper
+import com.knownassurajit.app.launcher.voidlauncher.helper.ScreenLockResult
+import com.knownassurajit.app.launcher.voidlauncher.helper.SearchRanker
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSectionDivider
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.HomeEdgeExclusionStrips
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.HomeSwipeGate
@@ -113,148 +115,125 @@ import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.SwipeFeatureFlags
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.SwipeTarget
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.homeSwipe
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.homeSwipeOffset
-import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeColor
-import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.NavRouteKind
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.PanelEdge
-import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAlpha
-import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAppTheme
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.rememberVoidMotionScheme
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeStyle
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.HomeColor
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.resolve
-import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.ImmutableSet
-import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.toImmutableList
-import kotlinx.collections.immutable.toImmutableSet
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.withContext
-
-private const val APP_PICKER_MAX_HEIGHT_FRACTION = 0.92f
-private const val DRAG_SCALE_FACTOR = 1.05f
-private const val DRAG_ELEVATION_Z = 10f
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.activity.compose.BackHandler
 
 // ── Alignment helpers ──
 
-private fun gravityToAlignment(gravity: Int): Alignment.Horizontal =
-    when (gravity) {
-        Gravity.CENTER, Gravity.CENTER_HORIZONTAL -> Alignment.CenterHorizontally
-        Gravity.END, Gravity.RIGHT -> Alignment.End
-        else -> Alignment.Start
-    }
+private fun gravityToAlignment(gravity: Int): Alignment.Horizontal = when (gravity) {
+    Gravity.CENTER, Gravity.CENTER_HORIZONTAL -> Alignment.CenterHorizontally
+    Gravity.END, Gravity.RIGHT -> Alignment.End
+    else -> Alignment.Start
+}
 
-fun gravityToVerticalArrangement(gravity: Int): Arrangement.Vertical =
-    when (gravity) {
+fun gravityToVerticalArrangement(gravity: Int): Arrangement.Vertical {
+    return when (gravity) {
         Gravity.TOP -> Arrangement.Top
         Gravity.BOTTOM -> Arrangement.Bottom
         else -> Arrangement.Center
     }
+}
 
-private fun gravityToVerticalContentAlignment(gravity: Int): Alignment.Vertical =
-    when (gravity) {
+private fun gravityToVerticalContentAlignment(gravity: Int): Alignment.Vertical {
+    return when (gravity) {
         Gravity.TOP -> Alignment.Top
         Gravity.BOTTOM -> Alignment.Bottom
         else -> Alignment.CenterVertically
     }
+}
 
-private fun gravityToTextAlign(gravity: Int): TextAlign =
-    when (gravity) {
-        Gravity.CENTER, Gravity.CENTER_HORIZONTAL -> TextAlign.Center
-        Gravity.END, Gravity.RIGHT -> TextAlign.End
-        else -> TextAlign.Start
-    }
+private fun gravityToTextAlign(gravity: Int): TextAlign = when (gravity) {
+    Gravity.CENTER, Gravity.CENTER_HORIZONTAL -> TextAlign.Center
+    Gravity.END, Gravity.RIGHT -> TextAlign.End
+    else -> TextAlign.Start
+}
 
-internal fun isClockSectionEnabled(state: MainUiState): Boolean = state.showClock || state.showDate || state.showScreenTime
-
-internal fun uniqueAppKeys(
-    apps: List<AppModel>,
-    prefix: String,
-): ImmutableList<String> = disambiguateKeys(apps.map { it.id }, prefix)
-
-internal fun homeAppIdentityKey(app: HomeApp): String = "${app.packageName}|${app.userString}|${app.isShortcut}|${app.shortcutId}"
-
-internal fun appModelIdentityKey(app: AppModel): String =
-    when (app) {
-        is AppModel.App -> "${app.appPackage}|${app.user}|false|"
-        is AppModel.PinnedShortcut -> "${app.appPackage}|${app.user}|true|${app.shortcutId}"
-    }
-
-private fun openScreenTimeDestination(context: Context) {
+private fun openScreenTimeDestination(context: android.content.Context) {
     val packageManager = context.packageManager
 
-    val usageAccessIntent =
-        Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-    val appDetailsIntent =
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", context.packageName, null)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
+    val usageAccessIntent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val appDetailsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+        data = Uri.fromParts("package", context.packageName, null)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
 
-    val candidateIntents =
-        listOfNotNull(
-            Intent().apply {
-                setClassName(
-                    Constants.DIGITAL_WELLBEING_PACKAGE_NAME,
-                    "com.google.android.apps.wellbeing.settings.TopLevelSettingsActivity",
-                )
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent().apply {
-                setClassName(
-                    Constants.DIGITAL_WELLBEING_PACKAGE_NAME,
-                    "com.google.android.apps.wellbeing.home.TopLevelSettingsActivity",
-                )
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent("com.google.android.apps.wellbeing.VIEW_APP_USAGE").apply {
-                setPackage(Constants.DIGITAL_WELLBEING_PACKAGE_NAME)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent("android.settings.DIGITAL_WELLBEING_SETTINGS").apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            Intent().apply {
-                setClassName(
-                    Constants.DIGITAL_WELLBEING_SAMSUNG_PACKAGE_NAME,
-                    Constants.DIGITAL_WELLBEING_SAMSUNG_ACTIVITY,
-                )
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-            context.packageManager
-                .getLaunchIntentForPackage(Constants.DIGITAL_WELLBEING_PACKAGE_NAME)
-                ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
-            usageAccessIntent,
-            appDetailsIntent,
-        )
+    val candidateIntents = listOf(
+        Intent().apply {
+            setClassName(
+                com.knownassurajit.app.launcher.voidlauncher.data.Constants.DIGITAL_WELLBEING_PACKAGE_NAME,
+                "com.google.android.apps.wellbeing.settings.TopLevelSettingsActivity"
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        },
+        Intent().apply {
+            setClassName(
+                com.knownassurajit.app.launcher.voidlauncher.data.Constants.DIGITAL_WELLBEING_PACKAGE_NAME,
+                "com.google.android.apps.wellbeing.home.TopLevelSettingsActivity"
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        },
+        Intent("com.google.android.apps.wellbeing.VIEW_APP_USAGE").apply {
+            setPackage(com.knownassurajit.app.launcher.voidlauncher.data.Constants.DIGITAL_WELLBEING_PACKAGE_NAME)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        },
+        Intent("android.settings.DIGITAL_WELLBEING_SETTINGS").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        },
+        Intent().apply {
+            setClassName(
+                com.knownassurajit.app.launcher.voidlauncher.data.Constants.DIGITAL_WELLBEING_SAMSUNG_PACKAGE_NAME,
+                com.knownassurajit.app.launcher.voidlauncher.data.Constants.DIGITAL_WELLBEING_SAMSUNG_ACTIVITY
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        },
+        context.packageManager
+            .getLaunchIntentForPackage(com.knownassurajit.app.launcher.voidlauncher.data.Constants.DIGITAL_WELLBEING_PACKAGE_NAME)
+            ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) },
+        usageAccessIntent,
+        appDetailsIntent
+    ).filterNotNull()
 
-    val resolvedIntent =
-        candidateIntents.firstOrNull { intent ->
-            packageManager.resolveActivityCompat(intent, PackageManager.MATCH_DEFAULT_ONLY) != null
-        }
+    val resolvedIntent = candidateIntents.firstOrNull { intent ->
+        packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null
+    }
 
     if (resolvedIntent != null) {
-        val launchedFallback =
-            resolvedIntent.action == Settings.ACTION_USAGE_ACCESS_SETTINGS ||
-                resolvedIntent.action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+        val launchedFallback = resolvedIntent.action == Settings.ACTION_USAGE_ACCESS_SETTINGS ||
+            resolvedIntent.action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS
         if (launchedFallback) {
-            Toast.makeText(context, R.string.screen_time_fallback_opened, Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                "Digital Wellbeing not found. Opening a settings fallback.",
+                Toast.LENGTH_SHORT
+            ).show()
         }
         context.startActivity(resolvedIntent)
         return
     }
 
-    Toast.makeText(context, R.string.screen_time_no_destination, Toast.LENGTH_SHORT).show()
+    Toast.makeText(
+        context,
+        "No screen-time destination available on this device.",
+        Toast.LENGTH_SHORT
+    ).show()
 }
 
 // ── Main Home Screen ──
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     state: MainUiState,
-    clockStateFlow: StateFlow<HomeClockState>? = null,
     swipeGate: HomeSwipeGate = HomeSwipeGate.Open,
     onOpenApps: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -266,340 +245,310 @@ fun HomeScreen(
     onAppClick: (HomeApp) -> Unit,
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
-    onHomeAppsChanged: () -> Unit = {},
+    onHomeAppsChanged: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val prefs = remember(context) { Prefs.get(context) }
+    val resources = LocalResources.current
+    val prefs = remember { Prefs.get(context) }
+    val haptic = LocalHapticFeedback.current
+    val clockAlign = remember(state.clockHorizontalAlignment) { gravityToAlignment(state.clockHorizontalAlignment) }
+    val appAlign = remember(state.appHorizontalAlignment) { gravityToAlignment(state.appHorizontalAlignment) }
+    val clockVertical = remember(state.clockVerticalAlignment) { gravityToVerticalArrangement(state.clockVerticalAlignment) }
+    val appVertical = remember(state.appVerticalAlignment) { gravityToVerticalContentAlignment(state.appVerticalAlignment) }
 
+    val clockTextAlign = remember(state.clockHorizontalAlignment) { gravityToTextAlign(state.clockHorizontalAlignment) }
+    val appTextAlign = remember(state.appHorizontalAlignment) { gravityToTextAlign(state.appHorizontalAlignment) }
+
+    // ── Swipe gesture state ──
     var showAppPicker by remember { mutableStateOf(false) }
+    var showExitFocusDialog by remember { mutableStateOf(false) }
+
+    val triggerScreenLock: () -> Unit = {
+        when (ScreenLockHelper.lockScreen(context)) {
+            ScreenLockResult.LOCKED -> Unit
+            ScreenLockResult.NEEDS_ACCESSIBILITY -> {
+                Toast.makeText(context, resources.getString(R.string.lock_needs_accessibility), Toast.LENGTH_LONG).show()
+                runCatching { context.startActivity(ScreenLockHelper.accessibilitySettingsIntent()) }
+            }
+            ScreenLockResult.NEEDS_DEVICE_ADMIN -> {
+                Toast.makeText(context, resources.getString(R.string.lock_needs_device_admin), Toast.LENGTH_LONG).show()
+                runCatching { context.startActivity(ScreenLockHelper.deviceAdminSettingsIntent(context)) }
+            }
+        }
+    }
+
     var isDraggingGlobal by remember { mutableStateOf(false) }
     val isDraggingGlobalLatest = rememberUpdatedState(isDraggingGlobal)
     val latestState = rememberUpdatedState(state)
     val swipeState = remember { HomeSwipeState() }
     val motion = rememberVoidMotionScheme(state.animationSpeed)
 
+    // Swipes start only while Home is the screen on top and nothing moves it (see HomeSwipeGate).
     val swipesActive = swipeGate.isOpen
-    val edgeSettings =
-        remember(
-            swipesActive,
-            state.leftSwipeAction,
-            state.rightSwipeAction,
-            state.enableGestures,
-            state.enableSwipeDownNotifications,
-        ) { homeSwipeSettings(state, prefs) }
+    // The edge strips are asked for again whenever Home becomes the current screen, so a change made in
+    // Settings (a swipe app, a feature switch) is picked up; the gesture itself reads the preferences afresh.
+    val edgeSettings = remember(
+        swipesActive,
+        state.leftSwipeAction,
+        state.rightSwipeAction,
+        state.enableGestures,
+        state.enableSwipeDownNotifications
+    ) { homeSwipeSettings(state, prefs) }
 
     // Consume back press only while home is the current destination.
-    NavigationBackHandler(
-        state = rememberNavigationEventState(currentInfo = NavigationEventInfo.None),
-        isBackEnabled = swipeGate.isOnTop,
-        onBackCompleted = {},
-    )
+    BackHandler(enabled = swipeGate.isOnTop) { /* home is the root */ }
 
     HomeSwipeRestore(state = swipeState, gate = swipeGate, motion = motion)
 
-    val swipeModifier =
-        Modifier.homeSwipe(
-            state = swipeState,
-            gate = swipeGate,
-            motion = motion,
-            isReordering = { isDraggingGlobalLatest.value },
-            targetFor = { edge -> homeSwipeSettings(latestState.value, prefs).targetFor(edge) },
-            onCommit = { target ->
-                dispatchSwipeTarget(
-                    target = target,
-                    onOpenApps = onOpenApps,
-                    onOpenNotificationSummary = onOpenNotificationSummary,
-                    onOpenWidgets = onOpenWidgets,
-                    onOpenNotes = onOpenNotes,
-                    onOpenNotifications = onOpenNotifications,
-                    onLaunchApp = onLaunchSwipeApp,
-                )
-            },
-        )
-
-    HomeScreenContent(
-        state = state,
-        clockStateFlow = clockStateFlow,
-        swipeState = swipeState,
-        swipeModifier = swipeModifier,
-        showLeftExclusion = swipesActive && edgeSettings.targetFor(PanelEdge.Left) != SwipeTarget.None,
-        showRightExclusion = swipesActive && edgeSettings.targetFor(PanelEdge.Right) != SwipeTarget.None,
-        onAppClick = onAppClick,
-        onClockClick = {
-            try {
-                context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS))
-            } catch (_: Exception) {
-                onClockClick()
-            }
-        },
-        onDateClick = {
-            try {
-                val builder = CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
-                context.startActivity(Intent(Intent.ACTION_VIEW).setData(builder.build()))
-            } catch (_: Exception) {
-                onDateClick()
-            }
-        },
-        onScreenTimeClick = { openScreenTimeDestination(context) },
-        onShowAppPicker = { showAppPicker = true },
-        onDraggingGlobalChanged = { isDraggingGlobal = it },
-        onPersistHomeAppOrder = { ordered ->
-            prefs.replaceHomeApps(
-                apps =
-                    ordered.map { app ->
-                        HomeAppSlot(
-                            label = app.label,
-                            packageName = app.packageName,
-                            activityClassName = app.activityClassName,
-                            userString = app.userString,
-                            isShortcut = app.isShortcut,
-                            shortcutId = app.shortcutId,
-                        )
-                    },
-                maxSlots = prefs.maxHomeApps.coerceIn(1, HomeAppsCap.MAX_SLOTS),
-            )
-            onHomeAppsChanged()
-        },
-    )
-
-    if (showAppPicker) {
-        HomeAppPickerSheet(
-            currentApps = state.homeApps.toImmutableList(),
-            maxApps = state.homeAppsCount.coerceIn(1, HomeAppsCap.MAX_SLOTS),
-            onDismiss = { showAppPicker = false },
-            onHomeAppsChanged = onHomeAppsChanged,
-        )
-    }
-}
-
-@Composable
-internal fun HomeScreenContent(
-    state: MainUiState,
-    clockStateFlow: StateFlow<HomeClockState>? = null,
-    swipeState: HomeSwipeState = remember { HomeSwipeState() },
-    swipeModifier: Modifier = Modifier,
-    showLeftExclusion: Boolean = false,
-    showRightExclusion: Boolean = false,
-    onAppClick: (HomeApp) -> Unit = {},
-    onClockClick: () -> Unit = {},
-    onDateClick: () -> Unit = {},
-    onScreenTimeClick: () -> Unit = {},
-    onShowAppPicker: () -> Unit = {},
-    onDraggingGlobalChanged: (Boolean) -> Unit = {},
-    onPersistHomeAppOrder: (List<HomeApp>) -> Unit = {},
-) {
-    val clockAlign = remember(state.clockHorizontalAlignment) { gravityToAlignment(state.clockHorizontalAlignment) }
-    val appAlign = remember(state.appHorizontalAlignment) { gravityToAlignment(state.appHorizontalAlignment) }
-    val clockVertical = remember(state.clockVerticalAlignment) { gravityToVerticalArrangement(state.clockVerticalAlignment) }
-    val appVertical = remember(state.appVerticalAlignment) { gravityToVerticalContentAlignment(state.appVerticalAlignment) }
-    val clockTextAlign = remember(state.clockHorizontalAlignment) { gravityToTextAlign(state.clockHorizontalAlignment) }
-    val appTextAlign = remember(state.appHorizontalAlignment) { gravityToTextAlign(state.appHorizontalAlignment) }
-
-    val clockEnabled = isClockSectionEnabled(state)
-    val appsEnabled = state.showHomeApps
-    val bothEnabled = clockEnabled && appsEnabled
-    val weights =
-        remember(clockEnabled, appsEnabled, state.clockSectionWeight) {
-            HomeLayoutHelper.sectionWeights(
-                clockEnabled = clockEnabled,
-                appsEnabled = appsEnabled,
-                requestedClockWeight = state.clockSectionWeight,
-            )
-        }
-
     Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .padding(top = LocalFixedStatusBarHeight.current)
-                .navigationBarsPadding()
-                .then(swipeModifier),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = LocalFixedStatusBarHeight.current)
+            .navigationBarsPadding()
+            // Chained after the padding, so a swipe never starts in the status or navigation bar area.
+            // Home itself does not move under the finger: only the content below follows it.
+            .homeSwipe(
+                state = swipeState,
+                gate = swipeGate,
+                motion = motion,
+                isReordering = { isDraggingGlobalLatest.value },
+                targetFor = { edge ->
+                    val raw = homeSwipeSettings(latestState.value, prefs).targetFor(edge)
+                    FocusModeHelper.effectiveSwipeTarget(raw, latestState.value.focusModeEnabled)
+                },
+                onCommit = { target ->
+                    if (latestState.value.focusModeEnabled &&
+                        target is SwipeTarget.Panel &&
+                        (target.route == NavRouteKind.AppDrawer || target.route == NavRouteKind.Settings)
+                    ) {
+                        false
+                    } else {
+                        dispatchSwipeTarget(
+                            target = target,
+                            onOpenApps = onOpenApps,
+                            onOpenNotificationSummary = onOpenNotificationSummary,
+                            onOpenWidgets = onOpenWidgets,
+                            onOpenNotes = onOpenNotes,
+                            onOpenNotifications = onOpenNotifications,
+                            onLaunchApp = onLaunchSwipeApp
+                        )
+                    }
+                }
+            )
     ) {
         Column(modifier = Modifier.fillMaxSize().homeSwipeOffset(swipeState)) {
+            val clockEnabled = state.showClock || state.showDate ||
+                (state.showScreenTime && state.screenTime.isNotBlank())
+            val appsEnabled = state.showHomeApps
+            val bothEnabled = clockEnabled && appsEnabled
+            val weights = HomeLayoutHelper.sectionWeights(
+                clockEnabled = clockEnabled,
+                appsEnabled = appsEnabled,
+                requestedClockWeight = state.clockSectionWeight
+            )
+            val clockWeight = weights.clock
+            val appsWeight = weights.apps
+
+            @Composable
+            fun Clock() {
+                HomeClockSection(
+                    state = state,
+                    clockAlign = clockAlign,
+                    clockVertical = clockVertical,
+                    clockTextAlign = clockTextAlign,
+                    weight = clockWeight,
+                    onClockClick = onClockClick,
+                    onDateClick = onDateClick,
+                    onLockScreen = triggerScreenLock,
+                    onShowAppPicker = { if (!state.focusModeEnabled) showAppPicker = true }
+                )
+            }
+
+            @Composable
+            fun Apps() {
+                HomeAppsSection(
+                    state = state,
+                    appAlign = appAlign,
+                    appVertical = appVertical,
+                    appTextAlign = appTextAlign,
+                    weight = appsWeight,
+                    onAppClick = onAppClick,
+                    onHomeAppsChanged = onHomeAppsChanged,
+                    prefs = prefs,
+                    haptic = haptic,
+                    onDraggingGlobalChanged = { isDraggingGlobal = it },
+                    onLockScreen = triggerScreenLock,
+                    onRequestExitFocus = { showExitFocusDialog = true },
+                    onShowAppPicker = { if (!state.focusModeEnabled) showAppPicker = true }
+                )
+            }
+
+            @Composable
+            fun Divider() {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = state.homeSidePaddingDp.dp),
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.25f)
+                )
+            }
+
             if (state.homeSectionOrder == "apps_first") {
-                if (appsEnabled) {
-                    HomeAppsSection(
-                        state = state,
-                        clockStateFlow = clockStateFlow,
-                        appAlign = appAlign,
-                        appVertical = appVertical,
-                        appTextAlign = appTextAlign,
-                        weight = weights.apps,
-                        onAppClick = onAppClick,
-                        onDraggingGlobalChanged = onDraggingGlobalChanged,
-                        onShowAppPicker = onShowAppPicker,
-                        onPersistHomeAppOrder = onPersistHomeAppOrder,
-                    )
-                }
-                if (bothEnabled) {
-                    HomeSectionDivider(sidePaddingDp = state.homeSidePaddingDp)
-                }
-                if (clockEnabled) {
-                    HomeClockSection(
-                        state = state,
-                        clockStateFlow = clockStateFlow,
-                        clockAlign = clockAlign,
-                        clockVertical = clockVertical,
-                        clockTextAlign = clockTextAlign,
-                        weight = weights.clock,
-                        onClockClick = onClockClick,
-                        onDateClick = onDateClick,
-                        onScreenTimeClick = onScreenTimeClick,
-                        onShowAppPicker = onShowAppPicker,
-                    )
-                }
+                if (appsEnabled) Apps()
+                if (bothEnabled) Divider()
+                if (clockEnabled) Clock()
             } else {
-                if (clockEnabled) {
-                    HomeClockSection(
-                        state = state,
-                        clockStateFlow = clockStateFlow,
-                        clockAlign = clockAlign,
-                        clockVertical = clockVertical,
-                        clockTextAlign = clockTextAlign,
-                        weight = weights.clock,
-                        onClockClick = onClockClick,
-                        onDateClick = onDateClick,
-                        onScreenTimeClick = onScreenTimeClick,
-                        onShowAppPicker = onShowAppPicker,
-                    )
-                }
-                if (bothEnabled) {
-                    HomeSectionDivider(sidePaddingDp = state.homeSidePaddingDp)
-                }
-                if (appsEnabled) {
-                    HomeAppsSection(
-                        state = state,
-                        clockStateFlow = clockStateFlow,
-                        appAlign = appAlign,
-                        appVertical = appVertical,
-                        appTextAlign = appTextAlign,
-                        weight = weights.apps,
-                        onAppClick = onAppClick,
-                        onDraggingGlobalChanged = onDraggingGlobalChanged,
-                        onShowAppPicker = onShowAppPicker,
-                        onPersistHomeAppOrder = onPersistHomeAppOrder,
-                    )
-                }
+                if (clockEnabled) Clock()
+                if (bothEnabled) Divider()
+                if (appsEnabled) Apps()
             }
         }
 
         HomeEdgeExclusionStrips(
-            left = showLeftExclusion,
-            right = showRightExclusion,
+            left = swipesActive && edgeSettings.targetFor(PanelEdge.Left) != SwipeTarget.None,
+            right = swipesActive && edgeSettings.targetFor(PanelEdge.Right) != SwipeTarget.None
         )
     }
-}
 
-@Composable
-private fun HomeSectionDivider(sidePaddingDp: Float) {
-    HorizontalDivider(
-        modifier = Modifier.padding(horizontal = sidePaddingDp.dp),
-        thickness = VoidDimens.hairlineDividerThickness,
-        color = MaterialTheme.colorScheme.onBackground.copy(alpha = VoidAlpha.homeDivider),
-    )
+    // ── App picker sheet ──
+    if (showAppPicker && !state.focusModeEnabled) {
+        HomeAppPickerSheet(
+            currentApps = state.homeApps,
+            maxApps = state.homeAppsCount.coerceIn(1, 10),
+            onDismiss = { showAppPicker = false },
+            onHomeAppsChanged = onHomeAppsChanged
+        )
+    }
+
+    // ── Focus Mode Exit Confirmation ──
+    if (showExitFocusDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitFocusDialog = false },
+            title = { Text(stringResource(R.string.focus_exit_title)) },
+            text = { Text(stringResource(R.string.focus_exit_body)) },
+            dismissButton = {
+                TextButton(onClick = { showExitFocusDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showExitFocusDialog = false
+                        prefs.exitFocusModeManually()
+                        FocusModeScheduler.syncAndSchedule(context)
+                        onHomeAppsChanged()
+                    }
+                ) {
+                    Text(stringResource(R.string.focus_exit_confirm))
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun ColumnScope.HomeClockSection(
     state: MainUiState,
-    clockStateFlow: StateFlow<HomeClockState>?,
     clockAlign: Alignment.Horizontal,
     clockVertical: Arrangement.Vertical,
     clockTextAlign: TextAlign,
     weight: Float,
     onClockClick: () -> Unit,
     onDateClick: () -> Unit,
-    onScreenTimeClick: () -> Unit,
-    onShowAppPicker: () -> Unit,
+    onLockScreen: () -> Unit,
+    onShowAppPicker: () -> Unit
 ) {
-    val clockColor = remember(state.clockColor) { HomeColor.parse(state.clockColor) }
-    val clockBase = clockColor.resolve()
-    val typography = MaterialTheme.typography
-    val clockTextStyle =
-        remember(typography, state.clockSizeScale, state.showSeconds, state.clockFontWeight) {
-            HomeStyle.clockStyle(
-                typography = typography,
-                sizeScale = state.clockSizeScale,
-                showSeconds = state.showSeconds,
-                weight = state.clockFontWeight,
-            )
-        }
-    val dateTextStyle =
-        remember(typography, state.dateSizeScale) {
-            HomeStyle.dateStyle(typography, state.dateSizeScale)
-        }
-    val screenTimeTextStyle =
-        remember(typography, state.screenTimeSizeScale) {
-            HomeStyle.screenTimeStyle(typography, state.screenTimeSizeScale)
-        }
-
+    val context = LocalContext.current
+    val doubleTapEnabledLatest = rememberUpdatedState(state.doubleTapToLockEnabled)
+    val onLockLatest = rememberUpdatedState(onLockScreen)
+    val onPickerLatest = rememberUpdatedState(onShowAppPicker)
     Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .weight(weight)
-                .clipToBounds(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(weight)
+            .clipToBounds()
     ) {
         Box(
-            modifier =
-                Modifier
-                    .matchParentSize()
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onLongPress = { onShowAppPicker() },
-                        )
-                    },
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (doubleTapEnabledLatest.value) onLockLatest.value()
+                        },
+                        onLongPress = { onPickerLatest.value() }
+                    )
+                }
         )
         Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .align(
-                        when (clockVertical) {
-                            Arrangement.Top -> Alignment.TopCenter
-                            Arrangement.Bottom -> Alignment.BottomCenter
-                            else -> Alignment.Center
-                        },
-                    ).padding(horizontal = state.homeSidePaddingDp.dp, vertical = VoidDimens.sectionSpacing),
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(
+                    when (clockVertical) {
+                        Arrangement.Top -> Alignment.TopCenter
+                        Arrangement.Bottom -> Alignment.BottomCenter
+                        else -> Alignment.Center
+                    }
+                )
+                .padding(horizontal = state.homeSidePaddingDp.dp, vertical = VoidDimens.sectionSpacing),
             horizontalAlignment = clockAlign,
-            verticalArrangement = Arrangement.spacedBy(VoidDimens.compactSpacing),
+            verticalArrangement = Arrangement.spacedBy(VoidDimens.compactSpacing)
         ) {
+            val clockColor = HomeColor.parse(state.clockColor)
+            val clockBase = clockColor.resolve()
+            // ── Time ──
             if (state.showClock) {
-                HomeClockText(
-                    clockStateFlow = clockStateFlow,
-                    fallbackTime = state.currentTime,
-                    style = clockTextStyle,
+                Text(
+                    text = state.currentTime,
+                    style = HomeStyle.clockStyle(
+                        MaterialTheme.typography,
+                        state.clockSizeScale,
+                        state.showSeconds,
+                        state.clockFontWeight
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = clockBase.copy(alpha = state.clockOpacity),
                     textAlign = clockTextAlign,
-                    onClick = onClockClick,
+                    modifier = Modifier.clickable {
+                            try {
+                                context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+                            } catch (_: Exception) {
+                                onClockClick()
+                            }
+                        }
                 )
             }
 
+            // ── Date ──
             if (state.showDate) {
-                HomeDateText(
-                    clockStateFlow = clockStateFlow,
-                    fallbackDate = state.currentDate,
-                    style = dateTextStyle,
-                    color = clockBase.copy(alpha = VoidAlpha.homeDate * state.clockOpacity),
+                Text(
+                    text = state.currentDate.uppercase(),
+                    style = HomeStyle.dateStyle(MaterialTheme.typography, state.dateSizeScale),
+                    color = clockBase.copy(alpha = 0.87f * state.clockOpacity),
                     textAlign = clockTextAlign,
-                    onClick = onDateClick,
+                    modifier = Modifier.clickable {
+                            try {
+                                val builder = CalendarContract.CONTENT_URI.buildUpon().appendPath("time")
+                                context.startActivity(Intent(Intent.ACTION_VIEW).setData(builder.build()))
+                            } catch (_: Exception) {
+                                onDateClick()
+                            }
+                        }
                 )
             }
 
-            if (state.showScreenTime) {
-                val screenTimeBase =
-                    if (clockColor == HomeColor.Default) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        clockBase
-                    }
-                HomeScreenTimeText(
-                    clockStateFlow = clockStateFlow,
-                    fallbackScreenTime = state.screenTime,
-                    style = screenTimeTextStyle,
-                    color = screenTimeBase.copy(alpha = VoidAlpha.homeScreenTime * state.clockOpacity),
+            // ── Screen Time ──
+            if (state.showScreenTime && state.screenTime.isNotBlank()) {
+                Text(
+                    text = state.screenTime.uppercase(),
+                    style = HomeStyle.screenTimeStyle(MaterialTheme.typography, state.screenTimeSizeScale),
+                    color = (if (clockColor == HomeColor.Default) MaterialTheme.colorScheme.onSurfaceVariant else clockBase)
+                        .copy(alpha = 0.45f * state.clockOpacity),
                     textAlign = clockTextAlign,
-                    onClick = onScreenTimeClick,
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .clickable { openScreenTimeDestination(context) }
                 )
             }
         }
@@ -607,145 +556,64 @@ private fun ColumnScope.HomeClockSection(
 }
 
 @Composable
-private fun HomeClockText(
-    clockStateFlow: StateFlow<HomeClockState>?,
-    fallbackTime: String,
-    style: androidx.compose.ui.text.TextStyle,
-    color: androidx.compose.ui.graphics.Color,
-    textAlign: TextAlign,
-    onClick: () -> Unit,
-) {
-    val currentTime =
-        if (clockStateFlow != null) {
-            val clockState = clockStateFlow.collectAsStateWithLifecycle()
-            remember(clockState) { derivedStateOf { clockState.value.currentTime } }.value
-        } else {
-            fallbackTime
-        }
-    Text(
-        text = currentTime,
-        style = style,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        color = color,
-        textAlign = textAlign,
-        modifier = Modifier.clickable(onClick = onClick),
-    )
-}
-
-@Composable
-private fun HomeDateText(
-    clockStateFlow: StateFlow<HomeClockState>?,
-    fallbackDate: String,
-    style: androidx.compose.ui.text.TextStyle,
-    color: androidx.compose.ui.graphics.Color,
-    textAlign: TextAlign,
-    onClick: () -> Unit,
-) {
-    val currentDate =
-        if (clockStateFlow != null) {
-            val clockState = clockStateFlow.collectAsStateWithLifecycle()
-            remember(clockState) { derivedStateOf { clockState.value.currentDate } }.value
-        } else {
-            fallbackDate
-        }
-    val locale = LocalLocale.current.platformLocale
-    Text(
-        text = currentDate.uppercase(locale),
-        style = style,
-        color = color,
-        textAlign = textAlign,
-        modifier = Modifier.clickable(onClick = onClick),
-    )
-}
-
-@Composable
-private fun HomeScreenTimeText(
-    clockStateFlow: StateFlow<HomeClockState>?,
-    fallbackScreenTime: String,
-    style: androidx.compose.ui.text.TextStyle,
-    color: androidx.compose.ui.graphics.Color,
-    textAlign: TextAlign,
-    onClick: () -> Unit,
-) {
-    val screenTime =
-        if (clockStateFlow != null) {
-            val clockState = clockStateFlow.collectAsStateWithLifecycle()
-            remember(clockState) { derivedStateOf { clockState.value.screenTime } }.value
-        } else {
-            fallbackScreenTime
-        }
-    if (screenTime.isBlank()) return
-    val locale = LocalLocale.current.platformLocale
-    Text(
-        text = screenTime.uppercase(locale),
-        style = style,
-        color = color,
-        textAlign = textAlign,
-        modifier =
-            Modifier
-                .padding(top = VoidDimens.screenTimeTopPadding)
-                .clickable(onClick = onClick),
-    )
-}
-
-@Composable
 private fun ColumnScope.HomeAppsSection(
     state: MainUiState,
-    clockStateFlow: StateFlow<HomeClockState>?,
     appAlign: Alignment.Horizontal,
     appVertical: Alignment.Vertical,
     appTextAlign: TextAlign,
     weight: Float,
     onAppClick: (HomeApp) -> Unit,
+    onHomeAppsChanged: () -> Unit,
+    prefs: Prefs,
+    haptic: HapticFeedback,
     onDraggingGlobalChanged: (Boolean) -> Unit,
-    onShowAppPicker: () -> Unit,
-    onPersistHomeAppOrder: (List<HomeApp>) -> Unit,
+    onLockScreen: () -> Unit,
+    onRequestExitFocus: () -> Unit,
+    onShowAppPicker: () -> Unit
 ) {
-    val haptic: HapticFeedback = LocalHapticFeedback.current
+    // ── Dynamic app spacing based on screen real-estate ──
     val configuration = LocalConfiguration.current
     val screenHeightDp = configuration.screenHeightDp
-    val computedSpacing =
-        remember(screenHeightDp, state.homeApps.size, state.appSpacingDp) {
-            HomeStyle.appSpacingDp(screenHeightDp, state.homeApps.size, state.appSpacingDp)
-        }
-    val appColor = remember(state.homeAppsColor) { HomeColor.parse(state.homeAppsColor) }
-    val appBase = appColor.resolve()
-    val typography = MaterialTheme.typography
-    val appLabelTextStyle =
-        remember(typography, state.homeTextSizeScale, state.homeAppsFontWeight) {
-            HomeStyle.appLabelStyle(
-                typography = typography,
-                sizeScale = state.homeTextSizeScale,
-                weight = state.homeAppsFontWeight,
-            )
-        }
+    val computedSpacing = HomeStyle.appSpacingDp(screenHeightDp, state.homeApps.size, state.appSpacingDp)
+    val appBase = HomeColor.parse(state.homeAppsColor).resolve()
 
+    // ── Drag-to-reorder state ──
     val reorderList = remember { mutableStateListOf<HomeApp>() }
     var isDragging by remember { mutableStateOf(false) }
     var draggedKey by remember { mutableStateOf<HomeReorderHelper.ReorderKey?>(null) }
     var dragY by remember { mutableFloatStateOf(0f) }
-    val itemHeights = remember { FloatArray(HomeAppsCap.MAX_SLOTS + 1) }
+    val measuredHeights = remember { mutableMapOf<HomeReorderHelper.ReorderKey, Float>() }
+    val dragHeightsSnapshot = remember { mutableMapOf<HomeReorderHelper.ReorderKey, Float>() }
     val density = LocalDensity.current
     val spacingPx = with(density) { computedSpacing.dp.toPx() }
+    val latestApps = rememberUpdatedState(state.homeApps)
+    val latestSpacingPx = rememberUpdatedState(spacingPx)
+    val doubleTapEnabledLatest = rememberUpdatedState(state.doubleTapToLockEnabled)
+    val onLockLatest = rememberUpdatedState(onLockScreen)
+    val onPickerLatest = rememberUpdatedState(onShowAppPicker)
 
     fun homeAppKey(app: HomeApp): HomeReorderHelper.ReorderKey =
         HomeReorderHelper.ReorderKey(
             packageName = app.packageName,
             userString = app.userString,
             isShortcut = app.isShortcut,
-            shortcutId = app.shortcutId,
+            shortcutId = app.shortcutId
         )
 
-    // Non-snapshot holders so onDrag in the same frame as onDragStart sees the index.
+    // Non-snapshot holders so onDrag in the same frame as onDragStart sees the exact frozen snapshot.
     val liveDragIndex = remember { intArrayOf(-1) }
     val liveDragList = remember { mutableListOf<HomeApp>() }
     val liveDragKey = remember { arrayOfNulls<HomeReorderHelper.ReorderKey>(1) }
 
-    fun resolveDraggedIndex(): Int {
-        val key = liveDragKey[0] ?: draggedKey ?: return -1
-        val list = if (liveDragList.isNotEmpty()) liveDragList else reorderList
-        return list.indexOfFirst { homeAppKey(it) == key }
+    fun resetDragState() {
+        isDragging = false
+        draggedKey = null
+        liveDragIndex[0] = -1
+        liveDragKey[0] = null
+        liveDragList.clear()
+        dragHeightsSnapshot.clear()
+        dragY = 0f
+        onDraggingGlobalChanged(false)
     }
 
     LaunchedEffect(isDragging) {
@@ -759,184 +627,219 @@ private fun ColumnScope.HomeAppsSection(
         }
     }
 
+    fun persistHomeAppOrder(ordered: List<HomeApp>) {
+        // Keep temporarily hidden Home app slots so unhiding later restores them cleanly.
+        val hiddenSet = prefs.hiddenApps
+        val preservedHidden = buildList {
+            for (slot in 1..10) {
+                val label = prefs.getAppName(slot)
+                val pkg = prefs.getAppPackage(slot)
+                val user = prefs.getAppUser(slot)
+                if (label.isNotBlank() && HiddenAppsHelper.isHidden(pkg, user, hiddenSet)) {
+                    add(
+                        HomeAppSlot(
+                            label = label,
+                            packageName = pkg,
+                            activityClassName = prefs.getAppActivityClassName(slot),
+                            userString = user,
+                            isShortcut = prefs.getIsShortcut(slot),
+                            shortcutId = prefs.getShortcutId(slot)
+                        )
+                    )
+                }
+            }
+        }
+        val visibleSlots = ordered.map { app ->
+            HomeAppSlot(
+                label = app.label,
+                packageName = app.packageName,
+                activityClassName = app.activityClassName,
+                userString = app.userString,
+                isShortcut = app.isShortcut,
+                shortcutId = app.shortcutId
+            )
+        }
+        val combined = visibleSlots + preservedHidden
+        prefs.replaceHomeApps(
+            apps = combined,
+            maxSlots = maxOf(prefs.maxHomeApps, combined.size).coerceIn(1, 10)
+        )
+        onHomeAppsChanged()
+    }
+
     fun commitReorder() {
         if (reorderList.isEmpty()) return
-        onPersistHomeAppOrder(reorderList.toList())
+        persistHomeAppOrder(reorderList.toList())
+    }
+
+    fun handleDragStart(itemKey: HomeReorderHelper.ReorderKey) {
+        val startApps = latestApps.value
+        val resolvedIndex = startApps.indexOfFirst { homeAppKey(it) == itemKey }
+        if (resolvedIndex < 0) return
+        onDraggingGlobalChanged(true)
+        isDragging = true
+        reorderList.clear()
+        reorderList.addAll(startApps)
+        liveDragList.clear()
+        liveDragList.addAll(startApps)
+        dragHeightsSnapshot.clear()
+        startApps.forEach { app ->
+            val key = homeAppKey(app)
+            measuredHeights[key]?.let { dragHeightsSnapshot[key] = it }
+        }
+        draggedKey = itemKey
+        liveDragKey[0] = itemKey
+        liveDragIndex[0] = resolvedIndex
+        dragY = 0f
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
     fun handleDragDelta(deltaY: Float) {
-        val fromKey = resolveDraggedIndex()
-        val index =
-            when {
-                fromKey >= 0 -> fromKey
-                liveDragIndex[0] >= 0 -> liveDragIndex[0]
-                else -> -1
-            }
-        if (index < 0) return
-        val previousIndex = index
+        val key = liveDragKey[0] ?: draggedKey ?: return
         val workingList = if (liveDragList.isNotEmpty()) liveDragList.toList() else reorderList.toList()
-        val (newList, newIndex, remaining) =
-            HomeReorderHelper.applyDragCascade(
-                list = workingList,
-                draggedIndex = index,
-                dragY = dragY + deltaY,
-                itemHeights = itemHeights,
-                keyOf = ::homeAppKey,
-            )
-        if (newIndex != previousIndex || newList != workingList) {
+        val index = workingList.indexOfFirst { homeAppKey(it) == key }
+        if (index < 0) return
+        val (newList, newIndex, remaining) = HomeReorderHelper.applyDragCascadeByKey(
+            list = workingList,
+            draggedIndex = index,
+            dragY = dragY + deltaY,
+            heightsByKey = dragHeightsSnapshot,
+            keyOf = ::homeAppKey
+        )
+        if (newIndex != index || newList != workingList) {
             reorderList.clear()
             reorderList.addAll(newList)
             liveDragList.clear()
             liveDragList.addAll(newList)
             liveDragIndex[0] = newIndex
-            if (newIndex in newList.indices) {
-                val movedKey = homeAppKey(newList[newIndex])
-                draggedKey = movedKey
-                liveDragKey[0] = movedKey
-            }
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
         dragY = remaining
     }
 
+    val onDragStartLatest = rememberUpdatedState(::handleDragStart)
     val onDragDelta = rememberUpdatedState<(Float) -> Unit>(::handleDragDelta)
-    val onDragEndLatest =
-        rememberUpdatedState<() -> Unit> {
+    val onDragEndLatest = rememberUpdatedState<() -> Unit> {
+        if (reorderList.isNotEmpty() && reorderList.toList() != latestApps.value) {
             commitReorder()
-            isDragging = false
-            draggedKey = null
-            liveDragIndex[0] = -1
-            liveDragKey[0] = null
-            liveDragList.clear()
-            dragY = 0f
-            onDraggingGlobalChanged(false)
         }
+        resetDragState()
+    }
+    val onDragCancelLatest = rememberUpdatedState<() -> Unit> {
+        // Cancel reverts instead of committing an accidental partial order.
+        reorderList.clear()
+        reorderList.addAll(latestApps.value)
+        resetDragState()
+    }
 
     Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .weight(weight)
-                .padding(horizontal = state.homeSidePaddingDp.dp, vertical = VoidDimens.rowSpacing),
+        modifier = Modifier
+            .fillMaxWidth()
+            .weight(weight)
+            .padding(horizontal = state.homeSidePaddingDp.dp, vertical = VoidDimens.rowSpacing)
     ) {
         Box(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clipToBounds(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clipToBounds()
         ) {
             Box(
-                modifier =
-                    Modifier
-                        .matchParentSize()
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onLongPress = {
-                                    if (isDragging) return@detectTapGestures
-                                    onShowAppPicker()
-                                },
-                            )
-                        },
+                modifier = Modifier
+                    .matchParentSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (!isDragging && doubleTapEnabledLatest.value) {
+                                    onLockLatest.value()
+                                }
+                            },
+                            onLongPress = {
+                                if (isDragging) return@detectTapGestures
+                                onPickerLatest.value()
+                            }
+                        )
+                    }
             )
             val displayApps = if (isDragging) reorderList else state.homeApps
 
-            val appArrangement =
-                remember(computedSpacing, appVertical) {
-                    Arrangement.spacedBy(computedSpacing.dp, appVertical)
-                }
+            val appArrangement = remember(computedSpacing, appVertical) {
+                Arrangement.spacedBy(computedSpacing.dp, appVertical)
+            }
 
             Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = VoidDimens.rowSpacing, bottom = VoidDimens.homeVerticalPadding),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 12.dp),
                 horizontalAlignment = appAlign,
-                verticalArrangement = appArrangement,
+                verticalArrangement = appArrangement
             ) {
-                displayApps.forEachIndexed { index, app ->
+                displayApps.forEach { app ->
                     val itemKey = homeAppKey(app)
                     key(itemKey) {
-                        val isThisDragged = isDragging && draggedKey == itemKey
+                    val isThisDragged = isDragging && draggedKey == itemKey
 
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .zIndex(if (isThisDragged) DRAG_ELEVATION_Z else 0f)
-                                    .onGloballyPositioned { coords ->
-                                        if (index in itemHeights.indices) {
-                                            itemHeights[index] = coords.size.height.toFloat() + spacingPx
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .zIndex(if (isThisDragged) 10f else 0f)
+                            .onGloballyPositioned { coords ->
+                                // Freeze measured heights during an active drag so swaps never destabilize math.
+                                if (!isDragging) {
+                                    measuredHeights[itemKey] = coords.size.height.toFloat() + latestSpacingPx.value
+                                }
+                            }
+                            .graphicsLayer {
+                                if (isThisDragged) {
+                                    translationY = dragY
+                                    scaleX = 1.05f
+                                    scaleY = 1.05f
+                                    alpha = 0.90f
+                                }
+                            }
+                    ) {
+                        Text(
+                            text = app.label,
+                            style = HomeStyle.appLabelStyle(
+                                MaterialTheme.typography,
+                                state.homeTextSizeScale,
+                                state.homeAppsFontWeight
+                            ),
+                            color = when {
+                                isThisDragged -> MaterialTheme.colorScheme.primary
+                                isDragging -> appBase.copy(alpha = 0.35f * state.homeAppsOpacity)
+                                else -> appBase.copy(alpha = state.homeAppsOpacity)
+                            },
+                            textAlign = appTextAlign,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .pointerInput(itemKey) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            onDragStartLatest.value(itemKey)
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            onDragDelta.value(amount.y)
+                                        },
+                                        onDragEnd = {
+                                            onDragEndLatest.value()
+                                        },
+                                        onDragCancel = {
+                                            onDragCancelLatest.value()
                                         }
-                                    }.graphicsLayer {
-                                        if (isThisDragged) {
-                                            translationY = dragY
-                                            scaleX = DRAG_SCALE_FACTOR
-                                            scaleY = DRAG_SCALE_FACTOR
-                                            alpha = VoidAlpha.homeDragged
-                                        }
-                                    },
-                        ) {
-                            Text(
-                                text = app.label,
-                                style = appLabelTextStyle,
-                                color =
-                                    when {
-                                        isThisDragged -> MaterialTheme.colorScheme.primary
-                                        isDragging -> appBase.copy(alpha = VoidAlpha.homeDimmed * state.homeAppsOpacity)
-                                        else -> appBase.copy(alpha = state.homeAppsOpacity)
-                                    },
-                                textAlign = appTextAlign,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .pointerInput(itemKey) {
-                                            detectDragGesturesAfterLongPress(
-                                                onDragStart = {
-                                                    onDraggingGlobalChanged(true)
-                                                    isDragging = true
-                                                    reorderList.clear()
-                                                    reorderList.addAll(state.homeApps)
-                                                    liveDragList.clear()
-                                                    liveDragList.addAll(state.homeApps)
-                                                    draggedKey = itemKey
-                                                    liveDragKey[0] = itemKey
-                                                    liveDragIndex[0] =
-                                                        liveDragList
-                                                            .indexOfFirst { homeAppKey(it) == itemKey }
-                                                            .let { resolved -> if (resolved >= 0) resolved else index }
-                                                    dragY = 0f
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                },
-                                                onDrag = { change, amount ->
-                                                    change.consume()
-                                                    onDragDelta.value(amount.y)
-                                                },
-                                                onDragEnd = {
-                                                    onDragEndLatest.value()
-                                                },
-                                                onDragCancel = {
-                                                    if (reorderList.isNotEmpty() && reorderList.toList() != state.homeApps) {
-                                                        commitReorder()
-                                                    }
-                                                    isDragging = false
-                                                    draggedKey = null
-                                                    liveDragIndex[0] = -1
-                                                    liveDragKey[0] = null
-                                                    liveDragList.clear()
-                                                    dragY = 0f
-                                                    onDraggingGlobalChanged(false)
-                                                },
-                                            )
-                                        }.then(
-                                            if (!isDragging) {
-                                                Modifier.clickable { onAppClick(app) }
-                                            } else {
-                                                Modifier
-                                            },
-                                        ).padding(vertical = VoidDimens.sectionSpacing),
-                            )
-                        }
+                                    )
+                                }
+                                .then(
+                                    if (!isDragging) {
+                                        Modifier.clickable { onAppClick(app) }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .padding(vertical = 16.dp)
+                        )
+                    }
                     }
                 }
             }
@@ -945,23 +848,22 @@ private fun ColumnScope.HomeAppsSection(
                 Text(
                     text = stringResource(R.string.home_reorder_release_hint),
                     style = MaterialTheme.typography.labelSmall,
-                    // An instruction, so full variant color: at 40% small text fell under readable contrast.
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.40f),
                     textAlign = TextAlign.Center,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = VoidDimens.compactSpacing),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 4.dp)
                 )
             }
         }
 
         HomeFooterBlock(
-            clockStateFlow = clockStateFlow,
-            fallbackBatteryLevel = state.batteryLevel,
-            alignment = appAlign,
-            appTextAlign = appTextAlign,
+            batteryLevel = state.batteryLevel,
+            focusModeEnabled = state.focusModeEnabled,
+            focusModeHoldSeconds = state.focusModeHoldSeconds,
+            onLockScreen = onLockScreen,
+            onRequestExitFocus = onRequestExitFocus
         )
     }
 }
@@ -970,119 +872,178 @@ private fun ColumnScope.HomeAppsSection(
 
 @Composable
 private fun HomeFooterBlock(
-    clockStateFlow: StateFlow<HomeClockState>?,
-    fallbackBatteryLevel: Int,
-    alignment: Alignment.Horizontal,
-    appTextAlign: TextAlign,
+    batteryLevel: Int,
+    focusModeEnabled: Boolean,
+    focusModeHoldSeconds: Int,
+    onLockScreen: () -> Unit,
+    onRequestExitFocus: () -> Unit
 ) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(top = VoidDimens.rowSpacing, bottom = VoidDimens.homeVerticalPadding),
-        horizontalAlignment = alignment,
+    // Battery % stays anchored on the start edge; Lock and Focus Mode icons stay on the right.
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        HomeBatteryText(
-            clockStateFlow = clockStateFlow,
-            fallbackBatteryLevel = fallbackBatteryLevel,
-            appTextAlign = appTextAlign,
+        BatteryLabel(batteryLevel)
+        FooterControls(
+            focusModeEnabled = focusModeEnabled,
+            focusModeHoldSeconds = focusModeHoldSeconds,
+            onLockScreen = onLockScreen,
+            onRequestExitFocus = onRequestExitFocus
         )
     }
 }
 
 @Composable
-private fun HomeBatteryText(
-    clockStateFlow: StateFlow<HomeClockState>?,
-    fallbackBatteryLevel: Int,
-    appTextAlign: TextAlign,
-) {
-    val batteryLevel =
-        if (clockStateFlow != null) {
-            val clockState = clockStateFlow.collectAsStateWithLifecycle()
-            remember(clockState) { derivedStateOf { clockState.value.batteryLevel } }.value
-        } else {
-            fallbackBatteryLevel
-        }
-    val typography = MaterialTheme.typography
-    val batteryTextStyle = remember(typography) { HomeStyle.batteryStyle(typography) }
+private fun BatteryLabel(batteryLevel: Int) {
     Text(
         text = "$batteryLevel%",
-        style = batteryTextStyle,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = VoidAlpha.homeBattery),
-        textAlign = appTextAlign,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = VoidDimens.compactSpacing),
+        style = MaterialTheme.typography.bodySmall.copy(
+            fontWeight = FontWeight.Normal,
+            letterSpacing = 0.5.sp,
+            fontFeatureSettings = "tnum"
+        ),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f)
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FooterControls(
+    focusModeEnabled: Boolean,
+    focusModeHoldSeconds: Int,
+    onLockScreen: () -> Unit,
+    onRequestExitFocus: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var holdProgress by remember { mutableFloatStateOf(0f) }
+    val onExitLatest = rememberUpdatedState(onRequestExitFocus)
+    val holdTargetMs = remember(focusModeHoldSeconds) { focusModeHoldSeconds.coerceAtLeast(1) * 1_000L }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(VoidDimens.compactSpacing)
+    ) {
+        IconButton(
+            onClick = onLockScreen,
+            modifier = Modifier.size(32.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Lock,
+                contentDescription = stringResource(R.string.home_lock_screen),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        if (focusModeEnabled) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(32.dp)
+                    .pointerInput(holdTargetMs) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            val start = System.currentTimeMillis()
+                            val ticker = scope.launch {
+                                while (true) {
+                                    val elapsed = System.currentTimeMillis() - start
+                                    holdProgress = FocusModeHelper.holdProgress(elapsed, holdTargetMs)
+                                    if (FocusModeHelper.shouldPromptExit(elapsed, holdTargetMs)) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onExitLatest.value()
+                                        break
+                                    }
+                                    delay(50L)
+                                }
+                            }
+                            try {
+                                waitForUpOrCancellation()
+                            } finally {
+                                ticker.cancel()
+                                holdProgress = 0f
+                            }
+                        }
+                    }
+            ) {
+                if (holdProgress > 0f) {
+                    CircularProgressIndicator(
+                        progress = { holdProgress },
+                        modifier = Modifier.size(28.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        trackColor = MaterialTheme.colorScheme.outlineVariant
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.CenterFocusStrong,
+                    contentDescription = stringResource(R.string.focus_exit_button, focusModeHoldSeconds),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (holdProgress > 0f) 0.9f else 0.55f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun HomeAppPickerSheet(
-    currentApps: ImmutableList<HomeApp>,
+    currentApps: List<HomeApp>,
     maxApps: Int,
     onDismiss: () -> Unit,
-    onHomeAppsChanged: () -> Unit,
+    onHomeAppsChanged: () -> Unit
 ) {
     val context = LocalContext.current
-    val prefs = remember(context) { Prefs.get(context) }
-    val sheetState =
-        rememberBottomSheetState(
-            initialValue = SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        )
+    val prefs = remember { Prefs.get(context) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cachedApps by AppCacheManager.appCacheFlow.collectAsStateWithLifecycle()
-    var fallbackApps by remember { mutableStateOf<List<AppModel>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(false) }
+    val allApps = remember(cachedApps) {
+        val hiddenApps = prefs.hiddenApps
+        cachedApps.filter { app ->
+            app !is AppModel.PinnedShortcut &&
+                !HiddenAppsHelper.isHidden(app.appPackage, app.user.toString(), hiddenApps)
+        }
+    }
     var search by remember { mutableStateOf("") }
 
-    LaunchedEffect(cachedApps) {
-        if (cachedApps.isEmpty() && fallbackApps.isEmpty()) {
-            isLoading = true
-            fallbackApps = withContext(Dispatchers.IO) { getAppsList(context, prefs) }
-            isLoading = false
-        } else if (cachedApps.isNotEmpty()) {
-            isLoading = false
+    LaunchedEffect(Unit) {
+        if (AppCacheManager.appCacheFlow.value.isEmpty()) {
+            AppCacheManager.initializeCache(context)
         }
+        AppCacheManager.syncCache(context)
     }
 
-    val allApps = if (cachedApps.isNotEmpty()) cachedApps else fallbackApps
-
-    val selectedApps = remember { mutableStateListOf<HomeApp>() }
+    val selectedApps = remember { mutableStateListOf<HomeApp>().apply { addAll(currentApps) } }
     LaunchedEffect(currentApps) {
-        selectedApps.clear()
-        selectedApps.addAll(currentApps)
-    }
-
-    val selectedAppKeys by remember {
-        derivedStateOf {
-            selectedApps.mapTo(HashSet(selectedApps.size)) { homeAppIdentityKey(it) }.toImmutableSet()
+        if (selectedApps.toList() != currentApps) {
+            selectedApps.clear()
+            selectedApps.addAll(currentApps)
         }
     }
-    val filtered by remember {
-        derivedStateOf {
-            val needle = search.trim()
-            val list =
-                if (needle.isEmpty()) {
-                    allApps
-                } else {
-                    allApps.filter { it.appLabel.contains(needle, ignoreCase = true) }
-                }
-            list.toImmutableList()
+    val filtered = remember(allApps, search) {
+        if (search.isBlank()) {
+            allApps
+        } else {
+            SearchRanker.filterAndSort(
+                items = allApps,
+                query = search,
+                primary = { it.appLabel },
+                related = { SearchRanker.packageKeywords(it.appPackage) },
+                tieBreaker = compareBy(String.CASE_INSENSITIVE_ORDER) { it.appLabel },
+            )
         }
     }
 
     fun persistDense(ordered: List<HomeApp>) {
-        val resolvedCap =
-            HomeAppsCap.resolve(
-                hasMaxKey = true,
-                maxValue = prefs.maxHomeApps,
-                hasLegacyKey = false,
-                legacyValue = HomeAppsCap.DEFAULT,
-                filledSlots = ordered.count { it.packageName.isNotBlank() },
-            )
-        val cap = resolvedCap.coerceIn(1, HomeAppsCap.MAX_SLOTS)
+        val cap = HomeAppsCap.resolve(
+            hasMaxKey = true,
+            maxValue = prefs.maxHomeApps,
+            hasLegacyKey = false,
+            legacyValue = HomeAppsCap.DEFAULT,
+            filledSlots = ordered.count { it.packageName.isNotBlank() }
+        ).coerceIn(1, HomeAppsCap.MAX_SLOTS)
         val next = ordered.take(cap)
         selectedApps.clear()
         selectedApps.addAll(next)
@@ -1094,217 +1055,160 @@ private fun HomeAppPickerSheet(
                     activityClassName = app.activityClassName,
                     userString = app.userString,
                     isShortcut = app.isShortcut,
-                    shortcutId = app.shortcutId,
+                    shortcutId = app.shortcutId
                 )
             },
-            cap,
+            cap
         )
         onHomeAppsChanged()
     }
 
-    val sheetShape =
-        MaterialTheme.shapes.extraLargeIncreased.copy(
-            bottomStart = CornerSize(0.dp),
-            bottomEnd = CornerSize(0.dp),
-        )
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        shape = sheetShape,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
-        HomeAppPickerSheetContent(
-            selectedApps = selectedApps.toImmutableList(),
-            selectedAppKeys = selectedAppKeys,
-            filteredApps = filtered,
-            maxApps = maxApps,
-            isLoading = isLoading && allApps.isEmpty(),
-            search = search,
-            onSearchChange = { search = it },
-            onRemoveApp = { app ->
-                val targetKey = homeAppIdentityKey(app)
-                val remaining = selectedApps.filterNot { homeAppIdentityKey(it) == targetKey }
-                persistDense(remaining)
-            },
-            onAddApp = { appModel ->
-                persistDense(
-                    selectedApps.toList() +
-                        HomeApp(
-                            position = selectedApps.size + 1,
-                            label = appModel.appLabel,
-                            packageName = appModel.appPackage,
-                            activityClassName = appModel.activityClassName,
-                            userString = appModel.user.toString(),
-                            isShortcut = false,
-                            shortcutId = "",
-                        ),
-                )
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun HomeAppPickerSheetContent(
-    selectedApps: ImmutableList<HomeApp>,
-    selectedAppKeys: ImmutableSet<String>,
-    filteredApps: ImmutableList<AppModel>,
-    maxApps: Int,
-    isLoading: Boolean,
-    search: String,
-    onSearchChange: (String) -> Unit,
-    onRemoveApp: (HomeApp) -> Unit,
-    onAddApp: (AppModel.App) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val addLabel = stringResource(R.string.home_apps_add_action)
-    val onHomeLabel = stringResource(R.string.home_apps_on_home)
-    val itemKeys = remember(filteredApps) { uniqueAppKeys(filteredApps, prefix = "lib") }
-    val itemColors =
-        ListItemDefaults.segmentedColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            disabledTrailingContentColor = MaterialTheme.colorScheme.primary,
-        )
-
-    Column(
-        modifier =
-            modifier
+        Column(
+            modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(APP_PICKER_MAX_HEIGHT_FRACTION)
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = VoidDimens.screenPadding),
-    ) {
-        Text(
-            text = stringResource(R.string.home_apps_picker_title),
-            style = MaterialTheme.typography.titleLargeEmphasized,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.home_apps_selected_count, selectedApps.size, maxApps),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = VoidDimens.compactSpacing, bottom = VoidDimens.rowSpacing),
-        )
-        if (selectedApps.isNotEmpty()) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
-                verticalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
-            ) {
-                selectedApps.forEach { app ->
-                    InputChip(
-                        selected = true,
-                        onClick = { onRemoveApp(app) },
-                        label = {
-                            Text(
-                                text = app.label,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailingIcon = {
-                            Icon(
-                                Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.remove),
-                                modifier = Modifier.size(InputChipDefaults.IconSize),
-                            )
-                        },
-                        shape = MaterialTheme.shapes.extraLarge,
-                    )
+                .fillMaxHeight(0.92f)
+                .padding(horizontal = VoidDimens.screenPadding)
+        ) {
+            Text(
+                stringResource(R.string.home_apps_picker_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                "${selectedApps.size} / $maxApps selected",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = VoidDimens.compactSpacing, bottom = VoidDimens.rowSpacing)
+            )
+            if (selectedApps.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
+                    verticalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing)
+                ) {
+                    selectedApps.forEach { app ->
+                        Surface(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 12.dp)
+                            ) {
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 140.dp)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val remaining = selectedApps.filterNot {
+                                            it.packageName == app.packageName &&
+                                                it.userString == app.userString
+                                        }
+                                        persistDense(remaining)
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.remove),
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        }
-        VoidSectionDivider(modifier = Modifier.padding(vertical = VoidDimens.rowSpacing))
-        VoidSearchField(
-            query = search,
-            onQueryChange = onSearchChange,
-            hint = stringResource(R.string.search_apps_to_add),
-            clearDescription = stringResource(R.string.font_search_clear),
-        )
-        Spacer(modifier = Modifier.height(VoidDimens.rowSpacing))
-        if (isLoading) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                LoadingIndicator()
-            }
-        } else {
+            VoidSectionDivider(modifier = Modifier.padding(vertical = VoidDimens.rowSpacing))
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                placeholder = { Text(stringResource(R.string.search_apps_to_add)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    focusedBorderColor = MaterialTheme.colorScheme.outline,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                ),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            )
+            Spacer(modifier = Modifier.height(VoidDimens.rowSpacing))
             LazyColumn(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(VoidDimens.segmentGap),
-                contentPadding = PaddingValues(bottom = VoidDimens.sectionSpacing),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 itemsIndexed(
-                    items = filteredApps,
-                    key = { index, _ -> itemKeys[index] },
-                    contentType = { _, _ -> "home_picker_app" },
-                ) { index, app ->
-                    val isOnHome = appModelIdentityKey(app) in selectedAppKeys
-                    val appModel = app as? AppModel.App
-                    val canAdd = !isOnHome && selectedApps.size < maxApps && appModel != null
-                    SegmentedListItem(
-                        onClick = {
-                            if (canAdd) {
-                                onAddApp(appModel)
+                    items = filtered,
+                    key = { index, app -> "lib_${app.id}_$index" }
+                ) { _, app ->
+                    val isOnHome = selectedApps.any { it.packageName == app.appPackage }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (!isOnHome && selectedApps.size < maxApps) {
+                                    val a = app as? AppModel.App ?: return@clickable
+                                    persistDense(
+                                        selectedApps.toList() + HomeApp(
+                                            position = selectedApps.size + 1,
+                                            label = a.appLabel,
+                                            packageName = a.appPackage,
+                                            activityClassName = a.activityClassName,
+                                            userString = a.user.toString(),
+                                            isShortcut = false,
+                                            shortcutId = ""
+                                        )
+                                    )
+                                }
                             }
-                        },
-                        enabled = canAdd,
-                        shapes = ListItemDefaults.segmentedShapes(index, filteredApps.size),
-                        colors = itemColors,
-                        trailingContent =
-                            when {
-                                isOnHome -> {
-                                    {
-                                        Icon(
-                                            Icons.Outlined.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                }
-                                selectedApps.size < maxApps -> {
-                                    {
-                                        Icon(
-                                            Icons.Outlined.Add,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                                else -> null
-                            },
-                        modifier =
-                            Modifier.semantics {
-                                if (canAdd) onClick(label = addLabel, action = null)
-                                if (isOnHome) stateDescription = onHomeLabel
-                            },
+                            .padding(vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = app.appLabel,
                             style = MaterialTheme.typography.bodyMedium,
-                            color =
-                                if (isOnHome) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
+                            color = if (isOnHome) MaterialTheme.colorScheme.onSurfaceVariant
+                            else MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
+                        if (isOnHome) {
+                            Icon(
+                                Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        } else if (selectedApps.size < maxApps) {
+                            Icon(
+                                Icons.Outlined.Add,
+                                contentDescription = stringResource(R.string.add),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
+                }
+                item(key = "picker_bottom") {
+                    Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing))
                 }
             }
         }
@@ -1316,38 +1220,32 @@ internal fun HomeAppPickerSheetContent(
  * not part of it (the optional screens' switches and the apps chosen for the sides). Read afresh
  * for every swipe, so a change made in Settings applies to the next one.
  */
-private fun homeSwipeSettings(
-    state: MainUiState,
-    prefs: Prefs,
-): HomeSwipeSettings =
-    homeSwipeSettings(
-        state = state,
-        leftAppPackage = prefs.leftSwipeAppPackage,
-        rightAppPackage = prefs.rightSwipeAppPackage,
-        flags =
-            SwipeFeatureFlags(
-                notes = prefs.enableNotes,
-                widgets = prefs.enableWidgets,
-                notificationSummary = prefs.enableNotificationSummary,
-            ),
+private fun homeSwipeSettings(state: MainUiState, prefs: Prefs): HomeSwipeSettings = homeSwipeSettings(
+    state = state,
+    leftAppPackage = prefs.leftSwipeAppPackage,
+    rightAppPackage = prefs.rightSwipeAppPackage,
+    flags = SwipeFeatureFlags(
+        notes = prefs.enableNotes,
+        widgets = prefs.enableWidgets,
+        notificationSummary = prefs.enableNotificationSummary
     )
+)
 
 /** [homeSwipeSettings] with the preferences already read, so the mapping itself can be unit tested. */
 internal fun homeSwipeSettings(
     state: MainUiState,
     leftAppPackage: String,
     rightAppPackage: String,
-    flags: SwipeFeatureFlags,
-): HomeSwipeSettings =
-    HomeSwipeSettings(
-        gesturesEnabled = state.enableGestures,
-        swipeDownEnabled = state.enableSwipeDownNotifications,
-        leftAction = state.leftSwipeAction,
-        rightAction = state.rightSwipeAction,
-        leftAppPackage = leftAppPackage,
-        rightAppPackage = rightAppPackage,
-        flags = flags,
-    )
+    flags: SwipeFeatureFlags
+): HomeSwipeSettings = HomeSwipeSettings(
+    gesturesEnabled = state.enableGestures,
+    swipeDownEnabled = state.enableSwipeDownNotifications,
+    leftAction = state.leftSwipeAction,
+    rightAction = state.rightSwipeAction,
+    leftAppPackage = leftAppPackage,
+    rightAppPackage = rightAppPackage,
+    flags = flags
+)
 
 /**
  * Runs what a committed swipe resolved to ([HomeSwipeSettings.targetFor]) and says whether it
@@ -1362,99 +1260,20 @@ internal fun dispatchSwipeTarget(
     onOpenWidgets: () -> Unit,
     onOpenNotes: () -> Unit,
     onOpenNotifications: () -> Unit,
-    onLaunchApp: (packageName: String, enterFrom: PanelEdge) -> Boolean,
+    onLaunchApp: (packageName: String, enterFrom: PanelEdge) -> Boolean
 ): Boolean {
     when (target) {
-        is SwipeTarget.Panel ->
-            when (target.route) {
-                NavRouteKind.AppDrawer -> onOpenApps()
-                NavRouteKind.NotificationSummary -> onOpenNotificationSummary()
-                NavRouteKind.Widgets -> onOpenWidgets()
-                NavRouteKind.Notes -> onOpenNotes()
-                // Never the target of a swipe (see HomeSwipeSettings.targetFor).
-                NavRouteKind.Home, NavRouteKind.Settings, NavRouteKind.NotificationPanel -> return false
-            }
+        is SwipeTarget.Panel -> when (target.route) {
+            NavRouteKind.AppDrawer -> onOpenApps()
+            NavRouteKind.NotificationSummary -> onOpenNotificationSummary()
+            NavRouteKind.Widgets -> onOpenWidgets()
+            NavRouteKind.Notes -> onOpenNotes()
+            // Never the target of a swipe (see HomeSwipeSettings.targetFor).
+            NavRouteKind.Home, NavRouteKind.Settings, NavRouteKind.NotificationPanel -> return false
+        }
         is SwipeTarget.App -> return onLaunchApp(target.packageName, target.edge)
         SwipeTarget.Notifications -> onOpenNotifications()
         SwipeTarget.None -> return false
     }
     return true
-}
-
-// ── Previews ──
-
-private fun previewHomeApps(): List<HomeApp> =
-    listOf(
-        HomeApp(1, "Phone", "com.android.dialer", null, "0"),
-        HomeApp(2, "Messages", "com.android.messaging", null, "0"),
-        HomeApp(3, "Camera", "com.android.camera", null, "0"),
-        HomeApp(4, "Browser", "com.android.browser", null, "0"),
-    )
-
-@Preview(showBackground = true, backgroundColor = 0xFF000000)
-@Composable
-private fun HomeScreenClockFirstPreview() {
-    VoidAppTheme(dynamicColor = false) {
-        HomeScreenContent(
-            state =
-                MainUiState(
-                    currentTime = "10:08",
-                    currentDate = "SUN, 13 DEC",
-                    screenTime = "Screen time: 2h 15m",
-                    batteryLevel = 84,
-                    homeApps = previewHomeApps(),
-                    homeSectionOrder = "clock_first",
-                ),
-        )
-    }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF000000)
-@Composable
-private fun HomeScreenAppsFirstPreview() {
-    VoidAppTheme(dynamicColor = false) {
-        HomeScreenContent(
-            state =
-                MainUiState(
-                    currentTime = "10:08",
-                    currentDate = "SUN, 13 DEC",
-                    screenTime = "Screen time: 2h 15m",
-                    batteryLevel = 84,
-                    homeApps = previewHomeApps(),
-                    homeSectionOrder = "apps_first",
-                ),
-        )
-    }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF1C1C1C)
-@Composable
-private fun HomeAppPickerSheetContentPreview() {
-    val user = android.os.Process.myUserHandle()
-    val sampleApps =
-        persistentListOf(
-            AppModel.App("Browser", null, "com.android.browser", null, user = user),
-            AppModel.App("Calculator", null, "com.android.calculator2", null, user = user),
-            AppModel.App("Camera", null, "com.android.camera", null, user = user),
-            AppModel.App("Messages", null, "com.android.messaging", null, user = user),
-            AppModel.App("Phone", null, "com.android.dialer", null, user = user),
-        )
-    VoidAppTheme(dynamicColor = false) {
-        val previewSelected =
-            persistentListOf(
-                HomeApp(1, "Phone", "com.android.dialer", null, user.toString()),
-                HomeApp(2, "Messages", "com.android.messaging", null, user.toString()),
-            )
-        HomeAppPickerSheetContent(
-            selectedApps = previewSelected,
-            selectedAppKeys = previewSelected.map { homeAppIdentityKey(it) }.toImmutableSet(),
-            filteredApps = sampleApps,
-            maxApps = 6,
-            isLoading = false,
-            search = "",
-            onSearchChange = {},
-            onRemoveApp = {},
-            onAddApp = {},
-        )
-    }
 }

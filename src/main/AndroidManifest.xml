@@ -16,22 +16,20 @@
 
 
 
-    <!-- Permissions for querying and managing Android 15 Private Space -->
+    <!-- Permissions for querying Android 15 Private Space (normal permission for ROLE_HOME launchers) -->
     <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES" />
     <uses-permission android:name="android.permission.BIND_APPWIDGET"
         xmlns:tools="http://schemas.android.com/tools"
         tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="android.permission.MODIFY_QUIET_MODE"
-        tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="android.permission.INTERACT_ACROSS_PROFILES"
-        tools:ignore="ProtectedPermissions" />
-    <uses-permission android:name="android.permission.MANAGE_USERS"
-        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Optional Focus Mode sync with system Do Not Disturb (requires user grant in DND access settings). -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Swipe down on Home / "System dropdown" swipe action: StatusBarManager.expandNotificationsPanel. -->
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <!-- Note reminders; when the user has not granted exact alarms they fall back to inexact ones. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Reschedule Focus Mode alarms after device restart. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".VOIDApp"
@@ -54,7 +52,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:taskAffinity=""
-            android:windowSoftInputMode="stateAlwaysHidden|adjustResize"
+            android:windowSoftInputMode="stateAlwaysHidden"
             android:screenOrientation="portrait"
             android:enableOnBackInvokedCallback="true">
             <intent-filter>
@@ -130,6 +128,17 @@
         <receiver
             android:name=".helper.NoteReminderReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".helper.FocusModeReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
 
         <service

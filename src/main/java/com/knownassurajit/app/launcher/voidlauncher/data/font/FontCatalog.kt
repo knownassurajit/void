@@ -1,6 +1,6 @@
 package com.knownassurajit.app.launcher.voidlauncher.data.font
 
-import androidx.compose.runtime.Immutable
+import com.knownassurajit.app.launcher.voidlauncher.helper.SearchRanker
 
 /** Where a family's glyphs come from. Declaration order is the order the picker lists the groups in. */
 enum class FontSource {
@@ -11,7 +11,7 @@ enum class FontSource {
     GoogleFonts,
 
     /** The platform default family (`FontFamily.Default`). */
-    System,
+    System
 }
 
 /** Coarse classification used by the picker's filter chips. */
@@ -26,7 +26,6 @@ enum class FontKind { Sans, Serif, Mono, Display }
  * @property approxKb Approximate total download for [weights]; zero when nothing is downloaded.
  * @property naturalLineHeight Font line height as a ratio of the font size, see [lineHeightScale].
  */
-@Immutable
 data class FontSpec(
     val id: String,
     val displayName: String,
@@ -35,13 +34,12 @@ data class FontSpec(
     val weights: List<Int>,
     val gmsName: String? = null,
     val approxKb: Int = 0,
-    val naturalLineHeight: Float = FontCatalog.BASELINE_LINE_HEIGHT,
+    val naturalLineHeight: Float = FontCatalog.BASELINE_LINE_HEIGHT
 ) {
     /** Multiplier for the Material line-height tokens so tall families are not clipped or cramped. */
     val lineHeightScale: Float
-        get() =
-            (naturalLineHeight / FontCatalog.BASELINE_LINE_HEIGHT)
-                .coerceIn(FontCatalog.MIN_LINE_HEIGHT_SCALE, FontCatalog.MAX_LINE_HEIGHT_SCALE)
+        get() = (naturalLineHeight / FontCatalog.BASELINE_LINE_HEIGHT)
+            .coerceIn(FontCatalog.MIN_LINE_HEIGHT_SCALE, FontCatalog.MAX_LINE_HEIGHT_SCALE)
 
     /** True when selecting the family needs a download first. */
     val needsDownload: Boolean
@@ -52,12 +50,10 @@ data class FontSpec(
         get() = needsDownload && approxKb > FontCatalog.LARGE_DOWNLOAD_KB
 
     /** Monospaced families keep stable advances, so positive tracking from the type tokens is dropped. */
-    fun letterSpacing(tokenValue: Float): Float = if (kind == FontKind.Mono && tokenValue > 0f) 0f else tokenValue
+    fun letterSpacing(tokenValue: Float): Float =
+        if (kind == FontKind.Mono && tokenValue > 0f) 0f else tokenValue
 
-    fun matches(query: String): Boolean {
-        val needle = query.trim()
-        return needle.isEmpty() || displayName.contains(needle, ignoreCase = true)
-    }
+    fun matches(query: String): Boolean = SearchRanker.matches(query, primary = displayName)
 }
 
 enum class FontResolutionReason {
@@ -71,22 +67,17 @@ enum class FontResolutionReason {
     GmsUnavailable,
 
     /** The family is downloadable and has not finished downloading in this process yet. */
-    NotReady,
+    NotReady
 }
 
 /** The family to render with and why. Resolution never rewrites the saved pref. */
-@Immutable
-data class FontResolution(
-    val spec: FontSpec,
-    val reason: FontResolutionReason,
-)
+data class FontResolution(val spec: FontSpec, val reason: FontResolutionReason)
 
 /** One picker section. [needsProvider] marks the Google Fonts section collapsed because the provider is missing. */
-@Immutable
 data class FontGroup(
     val source: FontSource,
     val fonts: List<FontSpec>,
-    val needsProvider: Boolean = false,
+    val needsProvider: Boolean = false
 ) {
     /** List items the picker draws for the group: its header, then one row per family or the single info row. */
     val itemCount: Int
@@ -130,61 +121,72 @@ object FontCatalog {
      * `lineHeight` of the Regular file in the Google Fonts metadata (docs/features/fonts.md) only when they are
      * clearly taller than [BASELINE_LINE_HEIGHT] (1.35 and up); the rest are treated as baseline.
      */
-    val all: List<FontSpec> =
-        listOf(
-            bundled("google_sans", "Google Sans", naturalLineHeight = 1.25f),
-            bundled("dm_sans", "DM Sans"),
-            bundled("geist", "Geist"),
-            bundled("inter", "Inter", naturalLineHeight = 1.21f),
-            bundled("manrope", "Manrope", naturalLineHeight = 1.37f),
-            bundled("plus_jakarta", "Plus Jakarta Sans", naturalLineHeight = 1.26f),
-            google("actor", "Actor", FontKind.Sans, REGULAR_ONLY, 32),
-            google("agdasima", "Agdasima", FontKind.Display, REGULAR_BOLD, 44),
-            google("albert_sans", "Albert Sans", FontKind.Sans, ALL_WEIGHTS, 180),
-            google("alumni_sans", "Alumni Sans", FontKind.Display, ALL_WEIGHTS, 190),
-            google("antic", "Antic", FontKind.Sans, REGULAR_ONLY, 37),
-            google("antonio", "Antonio", FontKind.Display, ALL_WEIGHTS, 108),
-            google("basic", "Basic", FontKind.Sans, REGULAR_ONLY, 41),
-            google("cabin", "Cabin", FontKind.Sans, ALL_WEIGHTS, 218),
-            google("cantarell", "Cantarell", FontKind.Sans, REGULAR_BOLD, 84, naturalLineHeight = 1.42f),
-            google("comfortaa", "Comfortaa", FontKind.Display, ALL_WEIGHTS, 322),
-            google("dongle", "Dongle", FontKind.Display, REGULAR_BOLD, 8721, naturalLineHeight = 1.45f),
-            google("epilogue", "Epilogue", FontKind.Sans, ALL_WEIGHTS, 205),
-            google("figtree", "Figtree", FontKind.Sans, ALL_WEIGHTS, 175),
-            google("fjalla_one", "Fjalla One", FontKind.Display, REGULAR_ONLY, 175),
-            google("hanken_grotesk", "Hanken Grotesk", FontKind.Sans, ALL_WEIGHTS, 168),
-            google("hind", "Hind", FontKind.Sans, ALL_WEIGHTS, 429, naturalLineHeight = 1.60f),
-            google("inconsolata", "Inconsolata", FontKind.Mono, ALL_WEIGHTS, 215),
-            google("instrument_sans", "Instrument Sans", FontKind.Sans, ALL_WEIGHTS, 160),
-            google("jost", "Jost", FontKind.Sans, ALL_WEIGHTS, 172, naturalLineHeight = 1.45f),
-            google("karla", "Karla", FontKind.Sans, ALL_WEIGHTS, 122),
-            google("krub", "Krub", FontKind.Sans, ALL_WEIGHTS, 237),
-            google("lato", "Lato", FontKind.Sans, REGULAR_BOLD, 66),
-            google("lexend", "Lexend", FontKind.Sans, ALL_WEIGHTS, 195),
-            google("nunito", "Nunito", FontKind.Sans, ALL_WEIGHTS, 368, naturalLineHeight = 1.36f),
-            google("open_sans", "Open Sans", FontKind.Sans, ALL_WEIGHTS, 289, naturalLineHeight = 1.36f),
-            google("outfit", "Outfit", FontKind.Sans, ALL_WEIGHTS, 185),
-            google("poppins", "Poppins", FontKind.Sans, ALL_WEIGHTS, 447, naturalLineHeight = 1.50f),
-            google("raleway", "Raleway", FontKind.Sans, ALL_WEIGHTS, 344),
-            google("red_hat_display", "Red Hat Display", FontKind.Display, ALL_WEIGHTS, 210),
-            google("rethink_sans", "Rethink Sans", FontKind.Sans, ALL_WEIGHTS, 173),
-            google("roboto", "Roboto", FontKind.Sans, ALL_WEIGHTS, 241),
-            google("sintony", "Sintony", FontKind.Display, REGULAR_BOLD, 46),
-            google("sofia_sans", "Sofia Sans", FontKind.Sans, ALL_WEIGHTS, 324),
-            google("sora", "Sora", FontKind.Sans, ALL_WEIGHTS, 190),
-            google("source_serif_4", "Source Serif 4", FontKind.Serif, ALL_WEIGHTS, 570, naturalLineHeight = 1.37f),
-            google("space_grotesk", "Space Grotesk", FontKind.Display, ALL_WEIGHTS, 165),
-            google("syne", "Syne", FontKind.Display, ALL_WEIGHTS, 170),
-            google("urbanist", "Urbanist", FontKind.Sans, ALL_WEIGHTS, 195),
-            google("work_sans", "Work Sans", FontKind.Sans, ALL_WEIGHTS, 336),
-            FontSpec(
-                id = "system",
-                displayName = "System",
-                source = FontSource.System,
-                kind = FontKind.Sans,
-                weights = ALL_WEIGHTS,
-            ),
+    val all: List<FontSpec> = listOf(
+        bundled("google_sans", "Google Sans", naturalLineHeight = 1.25f),
+        bundled("dm_sans", "DM Sans"),
+        bundled("geist", "Geist"),
+        bundled("inter", "Inter", naturalLineHeight = 1.21f),
+        bundled("manrope", "Manrope", naturalLineHeight = 1.37f),
+        bundled("plus_jakarta", "Plus Jakarta Sans", naturalLineHeight = 1.26f),
+        google("actor", "Actor", FontKind.Sans, REGULAR_ONLY, 32),
+        google("agdasima", "Agdasima", FontKind.Display, REGULAR_BOLD, 44),
+        google("albert_sans", "Albert Sans", FontKind.Sans, ALL_WEIGHTS, 180),
+        google("alumni_sans", "Alumni Sans", FontKind.Display, ALL_WEIGHTS, 190),
+        google("antic", "Antic", FontKind.Sans, REGULAR_ONLY, 37),
+        google("antonio", "Antonio", FontKind.Display, ALL_WEIGHTS, 108),
+        google("archivo", "Archivo", FontKind.Sans, ALL_WEIGHTS, 220),
+        google("basic", "Basic", FontKind.Sans, REGULAR_ONLY, 41),
+        google("be_vietnam_pro", "Be Vietnam Pro", FontKind.Sans, ALL_WEIGHTS, 210),
+        google("cabin", "Cabin", FontKind.Sans, ALL_WEIGHTS, 218),
+        google("cantarell", "Cantarell", FontKind.Sans, REGULAR_BOLD, 84, naturalLineHeight = 1.42f),
+        google("comfortaa", "Comfortaa", FontKind.Display, ALL_WEIGHTS, 322),
+        google("dongle", "Dongle", FontKind.Display, REGULAR_BOLD, 8721, naturalLineHeight = 1.45f),
+        google("epilogue", "Epilogue", FontKind.Sans, ALL_WEIGHTS, 205),
+        google("figtree", "Figtree", FontKind.Sans, ALL_WEIGHTS, 175),
+        google("fjalla_one", "Fjalla One", FontKind.Display, REGULAR_ONLY, 175),
+        google("hanken_grotesk", "Hanken Grotesk", FontKind.Sans, ALL_WEIGHTS, 168),
+        google("hind", "Hind", FontKind.Sans, ALL_WEIGHTS, 429, naturalLineHeight = 1.60f),
+        google("ibm_plex_sans", "IBM Plex Sans", FontKind.Sans, ALL_WEIGHTS, 240),
+        google("inconsolata", "Inconsolata", FontKind.Mono, ALL_WEIGHTS, 215),
+        google("instrument_sans", "Instrument Sans", FontKind.Sans, ALL_WEIGHTS, 160),
+        google("jost", "Jost", FontKind.Sans, ALL_WEIGHTS, 172, naturalLineHeight = 1.45f),
+        google("karla", "Karla", FontKind.Sans, ALL_WEIGHTS, 122),
+        google("krub", "Krub", FontKind.Sans, ALL_WEIGHTS, 237),
+        google("lato", "Lato", FontKind.Sans, REGULAR_BOLD, 66),
+        google("lexend", "Lexend", FontKind.Sans, ALL_WEIGHTS, 195),
+        google("libre_franklin", "Libre Franklin", FontKind.Sans, ALL_WEIGHTS, 230),
+        google("mulish", "Mulish", FontKind.Sans, ALL_WEIGHTS, 200),
+        google("nunito", "Nunito", FontKind.Sans, ALL_WEIGHTS, 368, naturalLineHeight = 1.36f),
+        google("nunito_sans", "Nunito Sans", FontKind.Sans, ALL_WEIGHTS, 270),
+        google("onest", "Onest", FontKind.Sans, ALL_WEIGHTS, 175),
+        google("open_sans", "Open Sans", FontKind.Sans, ALL_WEIGHTS, 289, naturalLineHeight = 1.36f),
+        google("outfit", "Outfit", FontKind.Sans, ALL_WEIGHTS, 185),
+        google("poppins", "Poppins", FontKind.Sans, ALL_WEIGHTS, 447, naturalLineHeight = 1.50f),
+        google("public_sans", "Public Sans", FontKind.Sans, ALL_WEIGHTS, 190),
+        google("raleway", "Raleway", FontKind.Sans, ALL_WEIGHTS, 344),
+        google("red_hat_display", "Red Hat Display", FontKind.Display, ALL_WEIGHTS, 210),
+        google("red_hat_text", "Red Hat Text", FontKind.Sans, ALL_WEIGHTS, 195),
+        google("rethink_sans", "Rethink Sans", FontKind.Sans, ALL_WEIGHTS, 173),
+        google("roboto", "Roboto", FontKind.Sans, ALL_WEIGHTS, 241),
+        google("rubik", "Rubik", FontKind.Sans, ALL_WEIGHTS, 245),
+        google("schibsted_grotesk", "Schibsted Grotesk", FontKind.Sans, ALL_WEIGHTS, 185),
+        google("sintony", "Sintony", FontKind.Display, REGULAR_BOLD, 46),
+        google("sofia_sans", "Sofia Sans", FontKind.Sans, ALL_WEIGHTS, 324),
+        google("sora", "Sora", FontKind.Sans, ALL_WEIGHTS, 190),
+        google("source_sans_3", "Source Sans 3", FontKind.Sans, ALL_WEIGHTS, 280),
+        google("source_serif_4", "Source Serif 4", FontKind.Serif, ALL_WEIGHTS, 570, naturalLineHeight = 1.37f),
+        google("space_grotesk", "Space Grotesk", FontKind.Display, ALL_WEIGHTS, 165),
+        google("syne", "Syne", FontKind.Display, ALL_WEIGHTS, 170),
+        google("urbanist", "Urbanist", FontKind.Sans, ALL_WEIGHTS, 195),
+        google("work_sans", "Work Sans", FontKind.Sans, ALL_WEIGHTS, 336),
+        FontSpec(
+            id = "system",
+            displayName = "System",
+            source = FontSource.System,
+            kind = FontKind.Sans,
+            weights = ALL_WEIGHTS
         )
+    )
 
     private val byId: Map<String, FontSpec> = all.associateBy { it.id }
 
@@ -208,7 +210,7 @@ object FontCatalog {
     fun resolve(
         rawId: String?,
         gmsAvailable: Boolean,
-        isReady: (FontSpec) -> Boolean = { true },
+        isReady: (FontSpec) -> Boolean = { true }
     ): FontResolution {
         val spec = find(rawId) ?: return FontResolution(default, FontResolutionReason.UnknownId)
         return when {
@@ -223,13 +225,18 @@ object FontCatalog {
      * Picker sections for [query] and [kind]. Groups with no match are omitted. Without the provider the Google
      * Fonts section keeps no rows and is flagged [FontGroup.needsProvider], but only when something would match.
      */
-    fun groups(
-        query: String,
-        kind: FontKind?,
-        gmsAvailable: Boolean,
-    ): List<FontGroup> =
+    fun groups(query: String, kind: FontKind?, gmsAvailable: Boolean): List<FontGroup> =
         FontSource.entries.mapNotNull { source ->
-            val matching = all.filter { it.source == source && (kind == null || it.kind == kind) && it.matches(query) }
+            val bySourceAndKind = all.filter { it.source == source && (kind == null || it.kind == kind) }
+            val matching = if (query.isBlank()) {
+                bySourceAndKind
+            } else {
+                SearchRanker.filterAndSort(
+                    items = bySourceAndKind,
+                    query = query,
+                    primary = { it.displayName },
+                )
+            }
             when {
                 matching.isEmpty() -> null
                 source == FontSource.GoogleFonts && !gmsAvailable ->
@@ -240,26 +247,22 @@ object FontCatalog {
 
     /** Bounded, identifier-safe form of a saved id for logs: prefs can be restored from a backup. */
     fun loggableId(rawId: String?): String =
-        rawId
-            .orEmpty()
-            .take(MAX_LOGGED_ID_LENGTH)
-            .map { char ->
-                if (char in 'a'..'z' || char in '0'..'9' || char == '_') char else UNKNOWN_ID_CHAR
-            }.joinToString(separator = "")
+        rawId.orEmpty().take(MAX_LOGGED_ID_LENGTH).map { char ->
+            if (char in 'a'..'z' || char in '0'..'9' || char == '_') char else UNKNOWN_ID_CHAR
+        }.joinToString(separator = "")
 
     private fun bundled(
         id: String,
         displayName: String,
-        naturalLineHeight: Float = BASELINE_LINE_HEIGHT,
-    ): FontSpec =
-        FontSpec(
-            id = id,
-            displayName = displayName,
-            source = FontSource.Bundled,
-            kind = FontKind.Sans,
-            weights = ALL_WEIGHTS,
-            naturalLineHeight = naturalLineHeight,
-        )
+        naturalLineHeight: Float = BASELINE_LINE_HEIGHT
+    ): FontSpec = FontSpec(
+        id = id,
+        displayName = displayName,
+        source = FontSource.Bundled,
+        kind = FontKind.Sans,
+        weights = ALL_WEIGHTS,
+        naturalLineHeight = naturalLineHeight
+    )
 
     private fun google(
         id: String,
@@ -267,16 +270,15 @@ object FontCatalog {
         kind: FontKind,
         weights: List<Int>,
         approxKb: Int,
-        naturalLineHeight: Float = BASELINE_LINE_HEIGHT,
-    ): FontSpec =
-        FontSpec(
-            id = id,
-            displayName = displayName,
-            source = FontSource.GoogleFonts,
-            kind = kind,
-            weights = weights,
-            gmsName = displayName,
-            approxKb = approxKb,
-            naturalLineHeight = naturalLineHeight,
-        )
+        naturalLineHeight: Float = BASELINE_LINE_HEIGHT
+    ): FontSpec = FontSpec(
+        id = id,
+        displayName = displayName,
+        source = FontSource.GoogleFonts,
+        kind = kind,
+        weights = weights,
+        gmsName = displayName,
+        approxKb = approxKb,
+        naturalLineHeight = naturalLineHeight
+    )
 }

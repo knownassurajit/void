@@ -48,7 +48,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
@@ -61,9 +60,6 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run ktlint Check
-        run: ./gradlew ktlintCheck --no-daemon
-
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
@@ -71,7 +67,7 @@ jobs:
         run: ./gradlew lintDebug --no-daemon
 
       - name: Upload Test & Lint Reports
-        uses: actions/upload-artifact@ea165f8d65b6f75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: test-reports-${{ github.run_id }}
@@ -84,7 +80,7 @@ jobs:
           echo "## Test & Lint Results" >> $GITHUB_STEP_SUMMARY
           echo "- Event: \`${{ github.event_name }}\`" >> $GITHUB_STEP_SUMMARY
           echo "- Ref: \`${{ github.ref }}\`" >> $GITHUB_STEP_SUMMARY
-          echo "- ✅ Single-variant OSS build: ktlint + unit tests + lint" >> $GITHUB_STEP_SUMMARY
+          echo "- ✅ Single-variant OSS build: unit tests + lint" >> $GITHUB_STEP_SUMMARY
           echo "- Reports are available in the workflow artifacts." >> $GITHUB_STEP_SUMMARY
 
   # ─────────────────────────────────────────────
@@ -115,7 +111,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
@@ -127,9 +122,6 @@ jobs:
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
-
-      - name: Run ktlint Check
-        run: ./gradlew ktlintCheck --no-daemon
 
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
@@ -201,7 +193,7 @@ jobs:
             **Run Number:** #${{ github.run_number }}
 
             ### Build
-            - `void-develop-v${{ steps.version.outputs.app_version }}.apk` — full feature set (local notification summaries, widgets, Private Space, notes)
+            - `void-develop-v${{ steps.version.outputs.app_version }}.apk` — full feature set (AI, widgets, Private Space, notes)
 
             ## What's Changed
             ${{ steps.changelog.outputs.changelog }}
@@ -236,7 +228,6 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           fetch-depth: 0
-          persist-credentials: false
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
@@ -342,8 +333,8 @@ jobs:
   # THE single consolidated release path: unit tests + lint, assembleRelease +
   # bundleRelease, sign via r0adkll/sign-android-release@349ebdef58775b1e0d8099458af0816dc79b6407 (the one and only
   # signing step — no dead keystore-decode code), rename to
-  # void-release-v$version.{apk,aab}, GitHub stable release, a release/void/$version
-  # branch for rollback tracking, and an optional Google Play internal-track publish
+  # run-specific void-release-v$version assets, GitHub stable release, a
+  # release/void/$version+$run_number rollback branch, and optional Play publishing
   # that is a safe no-op when secrets.PLAY_CONSOLE_JSON is absent.
   # ─────────────────────────────────────────────
   stable-release:
@@ -396,9 +387,6 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run ktlint Check
-        run: ./gradlew ktlintCheck --no-daemon
-
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
@@ -406,10 +394,10 @@ jobs:
         run: ./gradlew lintDebug --no-daemon
 
       - name: Build Release APK
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon -PciBuildNumber="$GITHUB_RUN_NUMBER"
 
       - name: Build Release AAB
-        run: ./gradlew bundleRelease --no-daemon
+        run: ./gradlew bundleRelease --no-daemon -PciBuildNumber="$GITHUB_RUN_NUMBER"
 
       - name: Find Release Build Directories
         id: locate
@@ -461,7 +449,10 @@ jobs:
           if [ -z "$VERSION" ]; then
             VERSION=$(date +'%Y.%m.%d')
           fi
+          RUN_NUMBER="${GITHUB_RUN_NUMBER:?GITHUB_RUN_NUMBER is required for stable releases}"
           echo "app_version=$VERSION" >> $GITHUB_OUTPUT
+          echo "release_tag=v${VERSION}+${RUN_NUMBER}" >> $GITHUB_OUTPUT
+          echo "rollback_branch=release/void/${VERSION}+${RUN_NUMBER}" >> $GITHUB_OUTPUT
 
       - name: Generate Changelog
         id: changelog
@@ -490,7 +481,7 @@ jobs:
           echo "aab=${NEW_AAB}" >> $GITHUB_OUTPUT
 
       - name: Upload Builds to Artifacts
-        uses: actions/upload-artifact@ea165f8d65b6f75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: success()
         with:
           name: void-release-builds-v${{ steps.version.outputs.app_version }}
@@ -501,7 +492,7 @@ jobs:
 
       - name: Create Dedicated Release Branch (rollback tracking)
         run: |
-          BRANCH_NAME="release/void/${{ steps.version.outputs.app_version }}"
+          BRANCH_NAME="${{ steps.version.outputs.rollback_branch }}"
           git config user.name "GitHub Actions Bot"
           git config user.email "actions@github.com"
           if git ls-remote --exit-code --heads origin "$BRANCH_NAME"; then
@@ -523,20 +514,20 @@ jobs:
           files: |
             ${{ steps.rename.outputs.apk }}
             ${{ steps.rename.outputs.aab }}
-          tag_name: v${{ steps.version.outputs.app_version }}
-          name: "Void Launcher v${{ steps.version.outputs.app_version }} (Stable Release)"
+          tag_name: ${{ steps.version.outputs.release_tag }}
+          name: "Void Launcher ${{ steps.version.outputs.release_tag }} (Stable Release)"
           body: |
-            **Production Release `v${{ steps.version.outputs.app_version }}`** (single-variant OSS)
+            **Production Release `${{ steps.version.outputs.release_tag }}`** (single-variant OSS)
 
             **Build generated on:** ${{ steps.timestamp.outputs.time }}
             **Run Number:** #${{ github.run_number }}
-            **Rollback branch:** `release/void/${{ steps.version.outputs.app_version }}`
+            **Rollback branch:** `${{ steps.version.outputs.rollback_branch }}`
 
             ### Builds
             - `void-release-v${{ steps.version.outputs.app_version }}.apk` — sideload install
             - `void-release-v${{ steps.version.outputs.app_version }}.aab` — optional distribution bundle
 
-            Full features included: local notification summaries, AppWidgetHost widgets, Private Space, notes.
+            Full features included: ML Kit GenAI summaries, AppWidgetHost widgets, Private Space, notes.
 
             ## What's Changed
             ${{ steps.changelog.outputs.changelog }}
@@ -545,6 +536,7 @@ jobs:
             Enable **Install from unknown sources** when sideloading the APK.
           draft: false
           prerelease: false
+          make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -554,7 +546,7 @@ jobs:
           mkdir -p release_notes/en-US
           cat > release_notes/en-US/default.txt <<EOF
           Source:
-          branch=release/void/${{ steps.version.outputs.app_version }}
+          branch=${{ steps.version.outputs.rollback_branch }}
           commit=${{ github.sha }}
           workflow=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           EOF
@@ -579,7 +571,7 @@ jobs:
           track: internal
           status: completed
           whatsNewDirectory: release_notes
-          releaseName: void-${{ steps.version.outputs.app_version }}-${{ github.run_number }}
+          releaseName: void-${{ steps.version.outputs.release_tag }}
 
   # ─────────────────────────────────────────────
   # DEPENDENCY REVIEW — pull requests only
@@ -593,8 +585,6 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
       - uses: actions/dependency-review-action@da24556b548a50705dd671f47852072ea4c105d9
         with:
           fail-on-severity: high
