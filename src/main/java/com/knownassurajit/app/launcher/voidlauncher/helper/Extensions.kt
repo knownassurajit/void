@@ -72,8 +72,31 @@ fun Context.resetDefaultLauncher() {
 }
 
 fun Context.isDefaultLauncher(): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val roleManager = getSystemService(Context.ROLE_SERVICE) as? RoleManager
+        if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+            return roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+        }
+    }
     val launcherPackageName = getDefaultLauncherPackage(this)
     return BuildConfig.APPLICATION_ID == launcherPackageName
+}
+
+/**
+ * Returns the native `RoleManager.ROLE_HOME` request dialog intent on API 29+ when VOID does
+ * not yet hold the home role, or [Settings.ACTION_HOME_SETTINGS] otherwise so users can switch away.
+ */
+fun Context.defaultLauncherIntent(): Intent {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val roleManager = getSystemService(Context.ROLE_SERVICE) as? RoleManager
+        if (roleManager != null &&
+            roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+            !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+        ) {
+            return roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+        }
+    }
+    return Intent(Settings.ACTION_HOME_SETTINGS)
 }
 
 fun Context.resetLauncherViaFakeActivity() {

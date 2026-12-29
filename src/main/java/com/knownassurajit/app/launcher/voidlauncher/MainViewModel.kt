@@ -17,6 +17,7 @@ import androidx.work.WorkManager
 import com.knownassurajit.app.launcher.voidlauncher.data.AppModel
 import com.knownassurajit.app.launcher.voidlauncher.data.Constants
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
+import com.knownassurajit.app.launcher.voidlauncher.helper.HiddenAppsHelper
 import com.knownassurajit.app.launcher.voidlauncher.helper.SingleLiveEvent
 import com.knownassurajit.app.launcher.voidlauncher.helper.formattedTimeSpent
 import com.knownassurajit.app.launcher.voidlauncher.helper.getAppsList
@@ -50,7 +51,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val toggleDateTime = MutableLiveData<Unit>()
     val updateSwipeApps = MutableLiveData<Any>()
     val appList = MutableLiveData<List<AppModel>?>()
-    val hiddenApps = MutableLiveData<List<AppModel>?>()
     val isVoidDefault = MutableLiveData<Boolean>()
     val launcherResetFailed = MutableLiveData<Boolean>()
     val homeAppAlignment = MutableLiveData<Int>()
@@ -66,12 +66,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 when (appModel) {
                     is AppModel.PinnedShortcut -> launchShortcut(appModel)
                     is AppModel.App -> launchApp(appModel.appPackage, appModel.activityClassName, appModel.user)
-                }
-            }
-
-            Constants.FLAG_HIDDEN_APPS -> {
-                if (appModel is AppModel.App) {
-                    launchApp(appModel.appPackage, appModel.activityClassName, appModel.user)
                 }
             }
 
@@ -385,6 +379,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Returns whether the launch started; a failure has already been shown as a message.
      */
     fun launchSwipeApp(packageName: String, enterFrom: PanelEdge): Boolean {
+        if (HiddenAppsHelper.isHidden(packageName, Process.myUserHandle().toString(), prefs.hiddenApps)) {
+            Log.w(TAG, "swipe_launch_blocked reason=hidden_app")
+            return false
+        }
         val primaryActivity = appContext.packageManager.getLaunchIntentForPackage(packageName)?.component?.className
         return launchApp(packageName, primaryActivity, Process.myUserHandle(), enterFrom)
     }
@@ -463,13 +461,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val apps = getAppsList(appContext, prefs, includeRegularApps = true, includeHiddenApps)
             appList.value = apps
-        }
-    }
-
-    fun getHiddenApps() {
-        viewModelScope.launch {
-            hiddenApps.value =
-                getAppsList(appContext, prefs, includeRegularApps = false, includeHiddenApps = true)
         }
     }
 

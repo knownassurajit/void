@@ -104,7 +104,7 @@ suspend fun getAppsList(
                     // if the current app is not VOID Launcher
                     if (app.applicationInfo.packageName != BuildConfig.APPLICATION_ID) {
                         // is this a hidden app?
-                        if (hiddenApps.contains(app.applicationInfo.packageName + "|" + profile.toString())) {
+                        if (HiddenAppsHelper.isHidden(app.applicationInfo.packageName, profile.toString(), hiddenApps)) {
                             if (includeHiddenApps) {
                                 appList.add(appModel)
                             }
@@ -179,13 +179,11 @@ private suspend fun getPinnedShortcuts(
 // This is to ensure backward compatibility with older app versions
 // which did not support multiple user profiles
 private fun upgradeHiddenApps(prefs: Prefs) {
-    val hiddenAppsSet = prefs.hiddenApps
-    val newHiddenAppsSet = mutableSetOf<String>()
-    for (hiddenPackage in hiddenAppsSet) {
-        if (hiddenPackage.contains("|")) newHiddenAppsSet.add(hiddenPackage)
-        else newHiddenAppsSet.add(hiddenPackage + android.os.Process.myUserHandle().toString())
-    }
-    prefs.hiddenApps = newHiddenAppsSet
+    val defaultUser = android.os.Process.myUserHandle().toString()
+    val newHiddenAppsSet = prefs.hiddenApps
+        .map { HiddenAppsHelper.normalizeLegacyKey(it, defaultUser) }
+        .toSet()
+    prefs.hiddenApps = newHiddenAppsSet.toMutableSet()
     prefs.hiddenAppsUpdated = true
 }
 
@@ -206,10 +204,7 @@ fun getUserHandleFromString(context: Context, userHandleString: String): UserHan
     return android.os.Process.myUserHandle()
 }
 
-fun isVoidDefault(context: Context): Boolean {
-    val launcherPackageName = getDefaultLauncherPackage(context)
-    return BuildConfig.APPLICATION_ID == launcherPackageName
-}
+fun isVoidDefault(context: Context): Boolean = context.isDefaultLauncher()
 
 fun getDefaultLauncherPackage(context: Context): String {
     val intent = Intent()
@@ -229,17 +224,8 @@ fun openSearch(context: Context) {
     context.startActivity(intent)
 }
 
-@SuppressLint("WrongConstant", "PrivateApi")
 fun expandNotificationDrawer(context: Context) {
-    // Source: https://stackoverflow.com/a/51132142
-    try {
-        val statusBarService = context.getSystemService("statusbar")
-        val statusBarManager = Class.forName("android.app.StatusBarManager")
-        val method = statusBarManager.getMethod("expandNotificationsPanel")
-        method.invoke(statusBarService)
-    } catch (e: Exception) {
-        e.printStackTrace()
-    }
+    SystemPanelHelper.expandNotifications(context)
 }
 
 fun openDialerApp(context: Context) {

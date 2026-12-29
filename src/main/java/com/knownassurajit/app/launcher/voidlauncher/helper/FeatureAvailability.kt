@@ -3,6 +3,7 @@ package com.knownassurajit.app.launcher.voidlauncher.helper
 import android.app.AppOpsManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -102,6 +103,30 @@ object FeatureAvailability {
             false
         }
     }
+
+    fun canQueryAppShortcuts(context: Context): Boolean {
+        return try {
+            val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+            launcherApps?.hasShortcutHostPermission() == true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isAppNotificationSettingsAvailable(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+        sdkInt >= Build.VERSION_CODES.O
+
+    fun isAppBubbleSettingsSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+        sdkInt >= Build.VERSION_CODES.R
+
+    fun isAppPauseSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+        sdkInt >= Build.VERSION_CODES.Q
+
+    fun isOpenByDefaultSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+        sdkInt >= Build.VERSION_CODES.S
+
+    fun isAppLanguageSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean =
+        sdkInt >= Build.VERSION_CODES.TIRAMISU
 
     /** Legacy property accessors kept for gradual migration; prefer context overloads. */
     @Deprecated("Use context-aware overload")

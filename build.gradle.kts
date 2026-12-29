@@ -1,26 +1,31 @@
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
 }
 
 android {
     namespace = "com.knownassurajit.app.launcher.voidlauncher"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.knownassurajit.app.launcher.voidlauncher"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
 
-        // Deterministic versioning formula
+        // Keep local builds deterministic; CI adds its workflow run number for releases.
         val major = 0
         val minor = 0
         val patch = 0
         val build = 11
-        
-        versionCode = major * 1_000_000 + minor * 10_000 + patch * 100 + build
+
+        val ciBuildNumber = project.providers.gradleProperty("ciBuildNumber").orNull?.let {
+            it.toIntOrNull() ?: throw GradleException("ciBuildNumber must be an integer.")
+        } ?: 0
+        require(ciBuildNumber >= 0) { "ciBuildNumber must not be negative." }
+
+        val baseVersionCode = major * 1_000_000 + minor * 10_000 + patch * 100 + build
+        versionCode = baseVersionCode + ciBuildNumber
         versionName = "$major.$minor.$patch.$build"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -34,6 +39,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
     }
 
     buildTypes {
@@ -62,12 +73,6 @@ android {
     }
 }
 
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-    }
-}
-
 dependencies {
     implementation(libs.kotlin.stdlib)
     implementation(libs.core.ktx)
@@ -86,7 +91,6 @@ dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.navigation.compose)
-    implementation(libs.navigationevent)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.serialization.json)
