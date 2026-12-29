@@ -13,13 +13,19 @@ android {
         minSdk = 26
         targetSdk = 37
 
-        // Deterministic versioning formula
+        // Keep local builds deterministic; CI adds its workflow run number for releases.
         val major = 0
         val minor = 0
         val patch = 0
         val build = 11
-        
-        versionCode = major * 1_000_000 + minor * 10_000 + patch * 100 + build
+
+        val ciBuildNumber = project.providers.gradleProperty("ciBuildNumber").orNull?.let {
+            it.toIntOrNull() ?: throw GradleException("ciBuildNumber must be an integer.")
+        } ?: 0
+        require(ciBuildNumber >= 0) { "ciBuildNumber must not be negative." }
+
+        val baseVersionCode = major * 1_000_000 + minor * 10_000 + patch * 100 + build
+        versionCode = baseVersionCode + ciBuildNumber
         versionName = "$major.$minor.$patch.$build"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

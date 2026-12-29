@@ -295,7 +295,7 @@ Rules:
 
 Two workflow files, one concern each — do not let them overlap again:
 
-- `.github/workflows/ci-cd.yml` — the develop/master pipeline. Jobs: `test` (push to develop/master + PRs targeting master), `debug-release` (push to develop only — builds + pre-releases a debug APK), `pr-summary` (PRs targeting master — re-runs checks, posts summary + sticky PR comment), `stable-release` (push to master only — **the single** signed-release path: assembleRelease/bundleRelease, sign via `r0adkll/sign-android-release@v1`, GitHub stable release tagged `v$version`, `release/void/$version` rollback branch, optional Play Console internal-track publish).
+- `.github/workflows/ci-cd.yml` — the develop/master pipeline. Jobs: `test` (push to develop/master + PRs targeting master), `debug-release` (push to develop only — builds + pre-releases a debug APK), `pr-summary` (PRs targeting master — re-runs checks, posts summary + sticky PR comment), `stable-release` (push to master only — **the single** signed-release path: assembleRelease/bundleRelease with `versionCode` offset by the workflow run number, sign via `r0adkll/sign-android-release@v1`, GitHub stable release tagged `v$version+$run_number`, `release/void/$version+$run_number` rollback branch, optional Play Console internal-track publish).
 - `.github/workflows/stage.yml` — push to `stage` only, unchanged debug-build-to-pre-release flow, kept isolated from the develop/master pipeline.
 
 `test`/`debug-release`/`pr-summary`/`stable-release` run inside `container: image: eclipse-temurin:17-jdk-jammy`; each job apt-get installs `unzip curl git` before setting up the Android SDK via `android-actions/setup-android@v3`.
