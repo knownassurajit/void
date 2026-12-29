@@ -1,27 +1,27 @@
 package com.knownassurajit.app.launcher.voidlauncher.helper
 
+import android.app.Activity
 import android.app.AppOpsManager
 import android.app.SearchManager
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.res.Resources
-import android.hardware.display.DisplayManager
+import android.net.Uri
 import android.os.Build
 import android.os.UserHandle
 import android.provider.Settings
-import android.util.Log
-import android.view.Display
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import androidx.annotation.RequiresApi
 import com.knownassurajit.app.launcher.voidlauncher.BuildConfig
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.Constants
-import java.time.Instant
-import java.time.ZoneId
+import java.util.Calendar
 
 fun View.hideKeyboard() {
     this.clearFocus()
@@ -34,10 +34,20 @@ fun View.showKeyboard(show: Boolean = true) {
     if (this.requestFocus())
         postDelayed({
             val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(this, 0)
+            imm.toggleSoftInput(InputMethodManager.SHOW_FORCED, InputMethodManager.HIDE_IMPLICIT_ONLY)
         }, 100)
 }
 
+
+@RequiresApi(Build.VERSION_CODES.Q)
+fun Activity.showLauncherSelector(requestCode: Int) {
+    val roleManager = getSystemService(Context.ROLE_SERVICE) as RoleManager
+    if (roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+        val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+        startActivityForResult(intent, requestCode)
+    } else
+        resetDefaultLauncher()
+}
 
 fun Context.resetDefaultLauncher() {
     try {
@@ -57,13 +67,36 @@ fun Context.resetDefaultLauncher() {
             PackageManager.DONT_KILL_APP
         )
     } catch (e: Exception) {
-        Log.w("Extensions", "resetDefaultLauncher_failed reason=${e.javaClass.simpleName}")
+        e.printStackTrace()
     }
 }
 
 fun Context.isDefaultLauncher(): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val roleManager = getSystemService(Context.ROLE_SERVICE) as? RoleManager
+        if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+            return roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+        }
+    }
     val launcherPackageName = getDefaultLauncherPackage(this)
     return BuildConfig.APPLICATION_ID == launcherPackageName
+}
+
+/**
+ * Returns the native `RoleManager.ROLE_HOME` request dialog intent on API 29+ when VOID does
+ * not yet hold the home role, or [Settings.ACTION_HOME_SETTINGS] otherwise so users can switch away.
+ */
+fun Context.defaultLauncherIntent(): Intent {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val roleManager = getSystemService(Context.ROLE_SERVICE) as? RoleManager
+        if (roleManager != null &&
+            roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+            !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+        ) {
+            return roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME)
+        }
+    }
+    return Intent(Settings.ACTION_HOME_SETTINGS)
 }
 
 fun Context.resetLauncherViaFakeActivity() {
@@ -75,19 +108,14 @@ fun Context.resetLauncherViaFakeActivity() {
 fun Context.openSearch(query: String? = null) {
     val intent = Intent(Intent.ACTION_WEB_SEARCH)
     intent.putExtra(SearchManager.QUERY, query ?: "")
-    try {
-        startActivity(intent)
-    } catch (_: Exception) {
-        // Ignore when no browser or web search handler is installed
-    }
+    startActivity(intent)
 }
 
 fun Context.isEinkDisplay(): Boolean {
     return try {
-        val displayManager = getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
-        val refreshRate = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.refreshRate ?: return false
-        refreshRate <= Constants.MIN_ANIM_REFRESH_RATE
-    } catch (_: Exception) {
+        val windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        windowManager.defaultDisplay.refreshRate <= Constants.MIN_ANIM_REFRESH_RATE
+    } catch (e: Exception) {
         false
     }
 }
@@ -101,8 +129,8 @@ fun Context.isPackageInstalled(packageName: String, userHandle: UserHandle = and
 @RequiresApi(Build.VERSION_CODES.Q)
 fun Context.appUsagePermissionGranted(): Boolean {
     val appOpsManager = getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-    return appOpsManager.checkOpNoThrow(
-        AppOpsManager.OPSTR_GET_USAGE_STATS,
+    return appOpsManager.unsafeCheckOpNoThrow(
+        "android:get_usage_stats",
         android.os.Process.myUid(),
         packageName
     ) == AppOpsManager.MODE_ALLOWED
@@ -130,13 +158,15 @@ fun Context.formattedTimeSpent(timeSpent: Long): String {
     }
 }
 
-fun Long.convertEpochToMidnight(): Long =
-    Instant.ofEpochMilli(this)
-        .atZone(ZoneId.systemDefault())
-        .toLocalDate()
-        .atStartOfDay(ZoneId.systemDefault())
-        .toInstant()
-        .toEpochMilli()
+fun Long.convertEpochToMidnight(): Long {
+    val calendar = Calendar.getInstance()
+    calendar.timeInMillis = this
+    calendar.set(Calendar.HOUR_OF_DAY, 0)
+    calendar.set(Calendar.MINUTE, 0)
+    calendar.set(Calendar.SECOND, 0)
+    calendar.set(Calendar.MILLISECOND, 0)
+    return calendar.timeInMillis
+}
 
 fun Long.isDaySince(): Int = ((System.currentTimeMillis().convertEpochToMidnight() - this.convertEpochToMidnight())
         / Constants.ONE_DAY_IN_MILLIS).toInt()

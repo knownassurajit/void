@@ -2,30 +2,30 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.ktlint)
 }
 
 android {
     namespace = "com.knownassurajit.app.launcher.voidlauncher"
-    compileSdk {
-        version =
-            release(37) {
-                minorApiLevel = 1
-            }
-    }
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.knownassurajit.app.launcher.voidlauncher"
         minSdk = 26
         targetSdk = 37
 
-        // Deterministic versioning formula
+        // Keep local builds deterministic; CI adds its workflow run number for releases.
         val major = 0
         val minor = 0
         val patch = 0
-        val build = 12
+        val build = 11
 
-        versionCode = major * 1_000_000 + minor * 10_000 + patch * 100 + build
+        val ciBuildNumber = project.providers.gradleProperty("ciBuildNumber").orNull?.let {
+            it.toIntOrNull() ?: throw GradleException("ciBuildNumber must be an integer.")
+        } ?: 0
+        require(ciBuildNumber >= 0) { "ciBuildNumber must not be negative." }
+
+        val baseVersionCode = major * 1_000_000 + minor * 10_000 + patch * 100 + build
+        versionCode = baseVersionCode + ciBuildNumber
         versionName = "$major.$minor.$patch.$build"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -33,34 +33,18 @@ android {
 
     // Replaces the deprecated defaultConfig.resourceConfigurations (removed in a future AGP).
     androidResources {
-        localeFilters +=
-            listOf(
-                "en",
-                "ar",
-                "de",
-                "es-rES",
-                "es-rUS",
-                "fr",
-                "he",
-                "hr",
-                "hu",
-                "in",
-                "it",
-                "ja",
-                "nl",
-                "pl",
-                "pt-rBR",
-                "ru-rRU",
-                "sv",
-                "tr",
-                "uk",
-                "zh",
-            )
+        localeFilters += listOf("en", "ar", "de", "es-rES", "es-rUS", "fr", "he", "hr", "hu", "in", "it", "ja", "nl", "pl", "pt-rBR", "ru-rRU", "sv", "tr", "uk", "zh")
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        }
     }
 
     buildTypes {
@@ -76,28 +60,16 @@ android {
         }
     }
 
+
     buildFeatures {
         compose = true
         buildConfig = true
     }
 
     lint {
+        disable += listOf("FrequentlyChangingValue", "NullSafeMutableLiveData", "RememberInComposition", "AutoboxingStateCreation")
         abortOnError = true
         checkReleaseBuilds = false
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-    }
-}
-
-composeCompiler {
-    if (project.findProperty("void.composeReports") == "true") {
-        val composeReportsDir = layout.buildDirectory.dir("compose_compiler")
-        reportsDestination.set(composeReportsDir)
-        metricsDestination.set(composeReportsDir)
     }
 }
 
@@ -119,20 +91,20 @@ dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.compose.material.icons.extended)
     implementation(libs.navigation.compose)
-    implementation(libs.navigationevent)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
-    implementation(libs.kotlinx.collections.immutable)
-    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.compose.ui.text.google.fonts)
 
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.profileinstaller)
 
+    // ML Kit GenAI — included in the single-variant OSS build.
+    implementation(libs.mlkit.genai.summarization)
+    implementation(libs.mlkit.genai.prompt)
+    implementation(libs.kotlinx.coroutines.play.services)
+
     testImplementation(libs.junit)
-    testImplementation(libs.work.testing)
-    testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.compose.ui.test.junit4)

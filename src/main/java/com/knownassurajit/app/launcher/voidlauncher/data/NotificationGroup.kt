@@ -1,9 +1,7 @@
 package com.knownassurajit.app.launcher.voidlauncher.data
 
 import android.service.notification.StatusBarNotification
-import androidx.compose.runtime.Immutable
 
-@Immutable
 data class NotificationGroup(
     val groupKey: String,
     val packageName: String,
@@ -13,5 +11,5 @@ data class NotificationGroup(
     // Highest effective notification importance in this group.
     // Uses channel importance when available; otherwise a legacy-priority fallback.
     val highestImportance: Int,
-    val notifications: List<StatusBarNotification>,
+    val notifications: List<StatusBarNotification>
 )
