@@ -26,17 +26,39 @@ object HomeReorderHelper {
         shortcutId = shortcutId(item)
     )
 
+    /** Threshold fraction above half-height to prevent 1px jitter from bouncing adjacent items. */
+    private const val SWAP_HYSTERESIS = 0.58f
+
     /**
      * Applies vertical drag deltas against measured row heights, cascading across
      * multiple slots in a single frame via while-loops.
      *
-     * @return Pair of (newList, newDraggedIndex, remainingDragY)
+     * @return Triple of (newList, newDraggedIndex, remainingDragY)
      */
     fun <T> applyDragCascade(
         list: List<T>,
         draggedIndex: Int,
         dragY: Float,
         itemHeights: FloatArray,
+        keyOf: (T) -> ReorderKey
+    ): Triple<List<T>, Int, Float> {
+        val heightsByKey = buildMap {
+            list.forEachIndexed { idx, item ->
+                put(keyOf(item), heightAt(itemHeights, idx, 1f))
+            }
+        }
+        return applyDragCascadeByKey(list, draggedIndex, dragY, heightsByKey, keyOf)
+    }
+
+    /**
+     * Variant keyed by stable [ReorderKey] so a frozen height snapshot captured at drag start
+     * stays accurate even as items swap positions mid-drag.
+     */
+    fun <T> applyDragCascadeByKey(
+        list: List<T>,
+        draggedIndex: Int,
+        dragY: Float,
+        heightsByKey: Map<ReorderKey, Float>,
         keyOf: (T) -> ReorderKey
     ): Triple<List<T>, Int, Float> {
         if (draggedIndex !in list.indices || list.isEmpty()) {
@@ -47,32 +69,26 @@ object HomeReorderHelper {
         var index = draggedIndex
         var remaining = dragY
         val draggedKey = keyOf(mutable[index])
+        val draggedHeight = (heightsByKey[draggedKey] ?: 1f).coerceAtLeast(1f)
 
         while (remaining > 0f && index < mutable.lastIndex) {
-            val neighborHeight = heightAt(itemHeights, index + 1, heightAt(itemHeights, index, 1f))
-            val threshold = neighborHeight * 0.5f
-            if (remaining <= threshold) break
-            val from = index
-            val moved = mutable.removeAt(from)
-            mutable.add(from + 1, moved)
-            index = from + 1
+            val neighborKey = keyOf(mutable[index + 1])
+            val neighborHeight = (heightsByKey[neighborKey] ?: draggedHeight).coerceAtLeast(1f)
+            if (remaining <= neighborHeight * SWAP_HYSTERESIS) break
+            val moved = mutable.removeAt(index)
+            mutable.add(index + 1, moved)
+            index += 1
             remaining -= neighborHeight
-            // Re-sync index if list identity drifted (should not happen)
-            val synced = mutable.indexOfFirst { keyOf(it) == draggedKey }
-            if (synced >= 0) index = synced
         }
 
         while (remaining < 0f && index > 0) {
-            val neighborHeight = heightAt(itemHeights, index - 1, heightAt(itemHeights, index, 1f))
-            val threshold = neighborHeight * 0.5f
-            if (-remaining <= threshold) break
-            val from = index
-            val moved = mutable.removeAt(from)
-            mutable.add(from - 1, moved)
-            index = from - 1
+            val neighborKey = keyOf(mutable[index - 1])
+            val neighborHeight = (heightsByKey[neighborKey] ?: draggedHeight).coerceAtLeast(1f)
+            if (-remaining <= neighborHeight * SWAP_HYSTERESIS) break
+            val moved = mutable.removeAt(index)
+            mutable.add(index - 1, moved)
+            index -= 1
             remaining += neighborHeight
-            val synced = mutable.indexOfFirst { keyOf(it) == draggedKey }
-            if (synced >= 0) index = synced
         }
 
         return Triple(mutable.toList(), index, remaining)

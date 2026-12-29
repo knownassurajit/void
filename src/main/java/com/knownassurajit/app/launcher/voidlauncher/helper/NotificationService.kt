@@ -1,9 +1,14 @@
 package com.knownassurajit.app.launcher.voidlauncher.helper
 
+import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -22,9 +27,89 @@ class NotificationService : NotificationListenerService() {
         private val _notificationsState = MutableStateFlow<List<NotificationGroup>>(emptyList())
         val notificationsState: StateFlow<List<NotificationGroup>> = _notificationsState.asStateFlow()
 
+        private val _interruptionFilterState = MutableStateFlow(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+        val interruptionFilterState: StateFlow<Int> = _interruptionFilterState.asStateFlow()
+
+        private val _activeNotificationCount = MutableStateFlow(0)
+        val activeNotificationCount: StateFlow<Int> = _activeNotificationCount.asStateFlow()
+
+        fun isDndActive(filter: Int): Boolean =
+            filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+                filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+
         const val TAG = "NotificationService"
 
         private var instance: NotificationService? = null
+
+        private fun backgroundStartBundle(): Bundle? {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
+            return runCatching {
+                ActivityOptions.makeBasic()
+                    .setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
+                    )
+                    .toBundle()
+            }.getOrNull()
+        }
+
+        /** Opens the notification's [PendingIntent] natively; auto-dismisses if flagged. */
+        fun openNotification(sbn: StatusBarNotification, context: Context): Boolean {
+            val contentIntent = sbn.notification.contentIntent ?: return false
+            return try {
+                val options = backgroundStartBundle()
+                if (options != null) {
+                    contentIntent.send(context, 0, null, null, null, null, options)
+                } else {
+                    contentIntent.send()
+                }
+                if ((sbn.notification.flags and Notification.FLAG_AUTO_CANCEL) != 0) {
+                    dismissNotification(sbn.key)
+                }
+                true
+            } catch (e: PendingIntent.CanceledException) {
+                Log.w(TAG, "open_notification_canceled key=${sbn.key}")
+                false
+            } catch (e: Exception) {
+                Log.w(TAG, "open_notification_failed reason=${e.javaClass.simpleName}")
+                false
+            }
+        }
+
+        /** Fires a notification action button or inline [RemoteInput] quick reply. */
+        fun triggerAction(
+            action: Notification.Action,
+            replyText: String? = null,
+            context: Context,
+        ): Boolean {
+            val intent = action.actionIntent ?: return false
+            return try {
+                val fillIn = if (replyText != null && !action.remoteInputs.isNullOrEmpty()) {
+                    Intent().also { target ->
+                        val results = Bundle().apply {
+                            action.remoteInputs?.forEach { input ->
+                                putCharSequence(input.resultKey, replyText)
+                            }
+                        }
+                        RemoteInput.addResultsToIntent(action.remoteInputs, target, results)
+                    }
+                } else {
+                    null
+                }
+                val options = backgroundStartBundle()
+                if (options != null || fillIn != null) {
+                    intent.send(context, 0, fillIn, null, null, null, options)
+                } else {
+                    intent.send()
+                }
+                true
+            } catch (e: PendingIntent.CanceledException) {
+                Log.w(TAG, "notification_action_canceled")
+                false
+            } catch (e: Exception) {
+                Log.w(TAG, "notification_action_failed reason=${e.javaClass.simpleName}")
+                false
+            }
+        }
 
         /** Dismiss a single notification by its key. */
         fun dismissNotification(key: String) {
@@ -69,11 +154,19 @@ class NotificationService : NotificationListenerService() {
         super.onListenerConnected()
         instance = this
         Log.d(TAG, "Notification listener connected")
+        _interruptionFilterState.value = runCatching { currentInterruptionFilter }
+            .getOrDefault(NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
         updateNotifications()
+    }
+
+    override fun onInterruptionFilterChanged(interruptionFilter: Int) {
+        super.onInterruptionFilterChanged(interruptionFilter)
+        _interruptionFilterState.value = interruptionFilter
     }
 
     override fun onListenerDisconnected() {
         instance = null
+        _interruptionFilterState.value = NotificationManager.INTERRUPTION_FILTER_UNKNOWN
         super.onListenerDisconnected()
     }
 
@@ -128,6 +221,7 @@ class NotificationService : NotificationListenerService() {
 
             notificationsLiveData.postValue(resultList)
             _notificationsState.value = resultList
+            _activeNotificationCount.value = resultList.sumOf { it.childCount }
         } catch (e: Exception) {
             Log.e(TAG, "Error updating notifications: ${e.message}")
         }

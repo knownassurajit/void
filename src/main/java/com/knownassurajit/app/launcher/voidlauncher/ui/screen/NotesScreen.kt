@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,11 +60,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -83,7 +82,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
@@ -96,14 +94,13 @@ import com.knownassurajit.app.launcher.voidlauncher.data.NoteItem
 import com.knownassurajit.app.launcher.voidlauncher.data.NoteRepository
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
 import com.knownassurajit.app.launcher.voidlauncher.helper.NoteReminderScheduler
-import com.knownassurajit.app.launcher.voidlauncher.ui.components.PanelMessage
-import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidPanelTitle
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.VoidSectionDivider
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.dismissDirection
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.screenBackSwipe
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.SwipeAxis
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.LocalPanelEdge
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.PanelEdge
+import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidAlpha
 import com.knownassurajit.app.launcher.voidlauncher.ui.theme.VoidDimens
 import kotlinx.coroutines.launch
 
@@ -151,8 +148,8 @@ fun NotesScreen(onBack: () -> Unit) {
     )
     val prefs = remember { Prefs.get(context) }
     var notesTitleAlignment by remember { mutableIntStateOf(prefs.notesTitleAlignment) }
-    val repo = remember { NoteRepository(context) }
-    val notes = remember { mutableStateListOf<NoteItem>() }
+    val repo = remember(context) { NoteRepository.get(context) }
+    val notes by repo.notesFlow.collectAsStateWithLifecycle()
     var newNoteText by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     var optionsFor by remember { mutableStateOf<NoteItem?>(null) }
@@ -160,18 +157,13 @@ fun NotesScreen(onBack: () -> Unit) {
     var reminderFor by remember { mutableStateOf<NoteItem?>(null) }
     val deletedMessage = stringResource(R.string.note_deleted)
     val undoLabel = stringResource(R.string.undo)
-    val alignTitleLabel = stringResource(R.string.notes_title_align_action)
 
-    fun refreshNotes() {
-        notes.clear()
-        notes.addAll(repo.getAllNotes())
-    }
+    LaunchedEffect(repo) { repo.warmUp() }
 
     fun addNote() {
         val text = newNoteText.trim()
         if (text.isNotBlank()) {
             repo.addNote(text)
-            refreshNotes()
         }
         newNoteText = ""
     }
@@ -180,7 +172,6 @@ fun NotesScreen(onBack: () -> Unit) {
     fun deleteNote(note: NoteItem) {
         NoteReminderScheduler.cancel(context, note.id)
         repo.deleteNote(note.id)
-        refreshNotes()
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
             val result = snackbarHostState.showSnackbar(deletedMessage, actionLabel = undoLabel, withDismissAction = true)
@@ -189,7 +180,6 @@ fun NotesScreen(onBack: () -> Unit) {
                 note.reminderTime?.takeIf { it > System.currentTimeMillis() }?.let { time ->
                     NoteReminderScheduler.schedule(context, note.id, note.text, time)
                 }
-                refreshNotes()
             }
         }
     }
@@ -206,23 +196,15 @@ fun NotesScreen(onBack: () -> Unit) {
             }
             NoteAction.Copy -> copyNote(context, note)
             NoteAction.Share -> shareNote(context, note)
-            NoteAction.Delete -> {
-                deleteNote(note)
-                return
-            }
+            NoteAction.Delete -> deleteNote(note)
         }
-        refreshNotes()
     }
-
-    LaunchedEffect(Unit) { refreshNotes() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(top = LocalFixedStatusBarHeight.current)
             .navigationBarsPadding()
-            // The keyboard opens for the new-note field: the list and the snackbar stay above it.
-            .imePadding()
             .screenBackSwipe(onBack)
     ) {
         Column(
@@ -230,24 +212,30 @@ fun NotesScreen(onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(horizontal = VoidDimens.screenPadding, vertical = VoidDimens.sectionSpacing)
         ) {
-            // A tap on the title moves it to the next alignment; a screen reader hears what the tap does.
-            VoidPanelTitle(
-                text = stringResource(R.string.notes_title),
-                arrangement = when (notesTitleAlignment) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = when (notesTitleAlignment) {
                     Gravity.CENTER_HORIZONTAL -> Arrangement.Center
                     Gravity.END -> Arrangement.End
                     else -> Arrangement.Start
-                },
-                titleModifier = Modifier.clickable(onClickLabel = alignTitleLabel) {
-                    val next = when (notesTitleAlignment) {
-                        Gravity.START -> Gravity.CENTER_HORIZONTAL
-                        Gravity.CENTER_HORIZONTAL -> Gravity.END
-                        else -> Gravity.START
-                    }
-                    notesTitleAlignment = next
-                    prefs.notesTitleAlignment = next
                 }
-            )
+            ) {
+                Text(
+                    text = stringResource(R.string.notes_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.clickable {
+                        val next = when (notesTitleAlignment) {
+                            Gravity.START -> Gravity.CENTER_HORIZONTAL
+                            Gravity.CENTER_HORIZONTAL -> Gravity.END
+                            else -> Gravity.START
+                        }
+                        notesTitleAlignment = next
+                        prefs.notesTitleAlignment = next
+                    }
+                )
+            }
             VoidSectionDivider(modifier = Modifier.padding(vertical = VoidDimens.rowSpacing))
             OutlinedTextField(
                 value = newNoteText,
@@ -264,15 +252,15 @@ fun NotesScreen(onBack: () -> Unit) {
                     Text(
                         stringResource(R.string.add_note_hint),
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = VoidAlpha.muted)
                     )
                 },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = MaterialTheme.shapes.extraLarge,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.outline,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    focusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
                     focusedContainerColor = MaterialTheme.colorScheme.surface,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface
                 ),
@@ -286,12 +274,18 @@ fun NotesScreen(onBack: () -> Unit) {
             Spacer(modifier = Modifier.height(VoidDimens.sectionSpacing))
 
             if (notes.isEmpty()) {
-                PanelMessage(
-                    body = stringResource(R.string.no_notes),
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                )
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        stringResource(R.string.no_notes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = VoidAlpha.muted)
+                    )
+                }
             } else {
                 val active = notes.filterNot { it.isCompleted }
                 val completed = notes.filter { it.isCompleted }
@@ -320,7 +314,6 @@ fun NotesScreen(onBack: () -> Unit) {
                                         top = VoidDimens.sectionSpacing,
                                         bottom = VoidDimens.rowSpacing - NOTE_SEGMENT_GAP
                                     )
-                                    .semantics { heading() }
                             )
                         }
                         noteGroup(
@@ -365,7 +358,6 @@ fun NotesScreen(onBack: () -> Unit) {
                     }
                 }
                 editing = null
-                refreshNotes()
             }
         )
     }
@@ -379,7 +371,6 @@ fun NotesScreen(onBack: () -> Unit) {
                 NoteReminderScheduler.schedule(context, note.id, note.text, triggerTime)
                 launchReminderApp(context, note, triggerTime)
                 reminderFor = null
-                refreshNotes()
             }
         )
     }
@@ -498,8 +489,11 @@ private fun NoteCard(
         Text(
             text = note.text,
             style = MaterialTheme.typography.bodyLarge,
-            // A done note is struck through and quieter, but stays readable: no transparency on body text.
-            color = if (note.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            color = if (note.isCompleted) {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = VoidAlpha.muted)
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
             textDecoration = if (note.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis
@@ -730,7 +724,3 @@ private fun launchReminderApp(context: Context, note: NoteItem, triggerTime: Lon
         } catch (_: Exception) {}
     }
 }
-
-fun noteDeleteFromStartToEnd(edge: com.knownassurajit.app.launcher.voidlauncher.ui.theme.PanelEdge, rtl: Boolean): Boolean =
-    (edge == com.knownassurajit.app.launcher.voidlauncher.ui.theme.PanelEdge.Left) != rtl
-

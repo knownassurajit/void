@@ -1,37 +1,50 @@
-# Privacy Policy for VOID
+# VOID Privacy Policy
 
-**Effective Date:** August 13, 2026  
-**Last Updated:** October 7, 2026
+**Application:** VOID Launcher (`com.knownassurajit.app.launcher.voidlauncher`)<br>
+**Developer:** Surajit Das<br>
+**Effective and last updated:** December 18, 2026
 
-## 1. Overview
-VOID ("the Application") is a minimalist Android launcher with on-device AI notification summaries, developed by Surajit Das ("we", "us", or "our"). We believe privacy is a fundamental right. VOID is open-source (GPLv3) and designed around zero data collection.
+## Overview
 
-## 2. Notification Data & On-Device AI Summarization
-- **Notification Access:** If granted permission, VOID Launcher accesses incoming system notifications solely to display them on your home screen and generate AI summaries.
-- **Strict On-Device Processing:** AI summarization is performed **100% locally on your device** using Android AICore / Gemini Nano (or local text parsing fallbacks).
-- **No Cloud Uploads:** Notification titles, text, and contact names are **never** transmitted off your device or sent to any server.
+VOID is an Android launcher. The app is designed to process launcher information on your device. We do not operate an account system or a server that receives your launcher, notification, usage, or note data. The source repository is public; VOID does not copy your app data to that repository.
 
-## 3. Device Permissions & Purpose
-- **`BIND_NOTIFICATION_LISTENER_SERVICE`**: Required to display and summarize notification cards on the notification drawer screen.
-- **`QUERY_ALL_PACKAGES`**: Required to list installed applications in the app drawer and launch them upon request.
-- **`PACKAGE_USAGE_STATS`** (Optional): Used strictly to display digital wellbeing screen time and unlock counters directly on your home screen.
+## Information processed on your device
 
-## 4. Local Storage
-User settings, pinned home screen apps, and quick notes are saved locally in private app `SharedPreferences`.
+Depending on the features you use, VOID may access or store:
 
-## 5. Third-Party Services, Tracking & Ads
-- **No Tracking or Telemetry:** No analytics tools (e.g. Firebase Analytics) or telemetry services are included.
-- **No Advertisements:** VOID Launcher is completely free of ads.
-- **Downloadable Fonts:** Some launcher fonts (Google Fonts families) are downloaded on demand by Google Play services, not by VOID. VOID's own code does not connect to any server to get fonts. While the font picker is open, VOID asks Google Play services for the Regular weight of the families you scroll to (so each name can be shown in its own face), and for every weight of the family you choose; very large fonts are only requested when you choose them. A request carries the family name, weight, and style; the download and any data it involves are handled by Google Play services under Google's terms and privacy policy. Outside the font picker, only the font you chose is requested. Offline or without Google Play services these fonts are simply unavailable while the bundled fonts keep working.
+- Installed app names, package identifiers, and icons to show the app drawer and launcher choices.
+- Your launcher settings, pinned apps, widgets, private-space configuration, and notes, stored in the app's local storage.
+- Notification content, only if you enable Android notification access, to display notifications and produce deterministic summaries on the device.
+- App usage information, only if you grant Android usage access, to show screen-time information.
+- Accessibility click-event information, only if you enable VOID's accessibility service, to recognize the configured lock-screen action. The service uses the event's source class and content description on the device.
+- Note text and reminder times, to schedule and show local reminders.
 
-## 6. Open Source Transparency
-The source code of VOID Launcher is published under the GNU General Public License v3.0, allowing complete public auditability of data safety practices.
+VOID does not send this information to the developer. Notifications, summaries, usage information, accessibility events, and notes are not uploaded to a VOID server.
 
-## 7. Children's Privacy
-VOID Launcher does not collect any data from any users, including children under 13.
+## Permissions and optional system services
 
-## 8. Contact Us
-For any questions regarding VOID Launcher or this Privacy Policy:
-- **Developer:** Surajit Das
-- **Email:** isurajit123@gmail.com
-- **GitHub Repository:** [https://github.com/knownassurajit/void](https://github.com/knownassurajit/void)
+App-list access supports the launcher. Android notification access, usage access, and accessibility access are optional and are used for the features described above. Notification and exact-alarm permissions support local note reminders. Android's system UI handles app-uninstall requests and supported Private Space, widget, and notification-panel actions.
+
+Some optional fonts are requested from Google Play services when you use the font picker. The font family and style requested, and technical information needed to complete the request, may be processed by Google under Google's terms and privacy policy. Bundled fonts remain available without this service.
+
+## Network, analytics, and advertising
+
+VOID does not include an app backend, advertising SDK, analytics SDK, or crash-reporting service, and its app manifest does not declare the Internet permission. The optional downloadable-font service above is provided by Google Play services and is outside VOID's direct control.
+
+## Storage, retention, and deletion
+
+Launcher settings, notes, and related app data remain in local app storage until you clear VOID's app data or uninstall it. Android device backup or transfer features may back up or restore app data according to your device and account settings. Any copy managed by Android or a backup provider is subject to that provider's settings and privacy terms.
+
+## Children
+
+VOID does not knowingly collect personal information from children. The app has no account or online profile system.
+
+## Public repository and policy hosting
+
+VOID's source code and this policy are published in a public GitHub repository. Do not post personal information, notifications, notes, or other sensitive data in public issues or pull requests. This policy is hosted at [`/legal/privacy/`](https://knownassurajit.github.io/void/legal/privacy/). GitHub Pages may process technical request information, such as an IP address and browser information, when you visit the policy page; see GitHub's privacy statement for its practices.
+
+## Changes and contact
+
+We may update this policy when the app or its data practices change. Questions or privacy requests: **isurajit123@gmail.com**.
+
+Repository: [github.com/knownassurajit/void](https://github.com/knownassurajit/void)
