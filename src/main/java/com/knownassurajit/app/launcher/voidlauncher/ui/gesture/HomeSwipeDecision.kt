@@ -189,7 +189,8 @@ internal class HomeSwipeRecognizer(
     private val slopPx: Float,
     private val density: Float,
     private val longPressTimeoutMillis: Long,
-    private val targetFor: (PanelEdge) -> SwipeTarget
+    private val targetFor: (PanelEdge) -> SwipeTarget,
+    private val yieldToParent: (PanelEdge) -> Boolean = { false }
 ) {
     private val axisLock = AxisLock(slopPx)
     private val latch = ThresholdLatch(VoidDimens.swipeCommitDistance.value * density)
@@ -236,6 +237,7 @@ internal class HomeSwipeRecognizer(
         val locked = axisLock.update(travelX, travelY) ?: return HomeSwipeStep.Ignored
         if (edge == PanelEdge.None) {
             val candidate = edgeForFinger(locked, travelAlong(locked))
+            if (yieldToParent(candidate)) return giveUp()
             val resolved = targetFor(candidate)
             if (resolved == SwipeTarget.None) {
                 ignoring = true

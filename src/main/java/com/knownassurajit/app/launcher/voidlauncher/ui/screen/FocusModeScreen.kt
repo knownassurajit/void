@@ -3,6 +3,7 @@ package com.knownassurajit.app.launcher.voidlauncher.ui.screen
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +26,10 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DoNotDisturbOn
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
@@ -34,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -76,6 +81,7 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.FocusSchedule
 import com.knownassurajit.app.launcher.voidlauncher.helper.FocusScheduleEngine
 import com.knownassurajit.app.launcher.voidlauncher.helper.LocalTimeSec
 import com.knownassurajit.app.launcher.voidlauncher.helper.ScheduleMode
+import com.knownassurajit.app.launcher.voidlauncher.ui.components.LocalSegmentPosition
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.SettingActionItem
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.SettingToggleItem
 import com.knownassurajit.app.launcher.voidlauncher.ui.components.SettingsSection
@@ -182,7 +188,7 @@ fun FocusModeConfigContent(
                     if (syncDnd && !hasDndAccess) R.string.focus_dnd_access_required
                     else R.string.focus_dnd_sync_subtitle
                 ),
-                icon = { Icon(Icons.Outlined.Timer, contentDescription = null) },
+                icon = { Icon(Icons.Outlined.DoNotDisturbOn, contentDescription = null) },
                 checked = syncDnd,
                 onCheckedChange = { enabled ->
                     if (enabled && !FocusDndSync.hasPolicyAccess(context)) {
@@ -204,38 +210,44 @@ fun FocusModeConfigContent(
         },
     )
 
-    // Hold-to-exit duration selector (M3 Expressive connected button group)
+    // Hold-to-exit duration selector (M3 Expressive connected button group inside matching surface card)
     SettingsSection(
         title = stringResource(R.string.focus_hold_duration_title),
         description = stringResource(R.string.focus_hold_duration_subtitle),
         items = listOf {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.rowSpacing),
-                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = ListItemDefaults.segmentedShapes(0, 1).shape,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                FocusScheduleEngine.ALLOWED_HOLD_SECONDS.forEachIndexed { index, seconds ->
-                    val shapes = when (index) {
-                        0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                        FocusScheduleEngine.ALLOWED_HOLD_SECONDS.lastIndex ->
-                            ButtonGroupDefaults.connectedTrailingButtonShapes()
-                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                    }
-                    ToggleButton(
-                        checked = holdSeconds == seconds,
-                        onCheckedChange = {
-                            holdSeconds = seconds
-                            prefs.focusModeHoldSeconds = seconds
-                        },
-                        shapes = shapes,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(
-                            text = "${seconds}s",
-                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            maxLines = 1,
-                        )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = VoidDimens.sectionSpacing, vertical = VoidDimens.rowSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+                ) {
+                    FocusScheduleEngine.ALLOWED_HOLD_SECONDS.forEachIndexed { index, seconds ->
+                        val shapes = when (index) {
+                            0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            FocusScheduleEngine.ALLOWED_HOLD_SECONDS.lastIndex ->
+                                ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        }
+                        ToggleButton(
+                            checked = holdSeconds == seconds,
+                            onCheckedChange = {
+                                holdSeconds = seconds
+                                prefs.focusModeHoldSeconds = seconds
+                            },
+                            shapes = shapes,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = "${seconds}s",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -340,7 +352,7 @@ fun FocusModeConfigContent(
             },
         )
     }
-    SettingsSection(title = null, items = listRows)
+    SettingsSection(title = stringResource(R.string.focus_saved_schedules), items = listRows)
 
     editingSchedule?.let { draft ->
         FocusScheduleEditorSheet(
@@ -434,7 +446,7 @@ private fun FocusStatusCard(
             horizontalArrangement = Arrangement.spacedBy(VoidDimens.rowSpacing),
         ) {
             Icon(
-                imageVector = if (evaluation.isActive) Icons.Outlined.CenterFocusStrong else Icons.Outlined.Timer,
+                imageVector = if (evaluation.isActive) Icons.Outlined.Verified else Icons.Outlined.EventAvailable,
                 contentDescription = null,
                 tint = if (evaluation.isActive) MaterialTheme.colorScheme.surface
                 else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -457,8 +469,10 @@ private fun FocusStatusCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun WeeklyOverviewStrip(schedules: List<FocusSchedule>) {
+    val seg = LocalSegmentPosition.current
     val dayLetters = listOf(
         1 to stringResource(R.string.day_short_mon),
         2 to stringResource(R.string.day_short_tue),
@@ -471,6 +485,11 @@ private fun WeeklyOverviewStrip(schedules: List<FocusSchedule>) {
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val activeColor = MaterialTheme.colorScheme.onSurface
 
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = ListItemDefaults.segmentedShapes(seg.index, seg.count).shape,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -521,8 +540,10 @@ private fun WeeklyOverviewStrip(schedules: List<FocusSchedule>) {
             }
         }
     }
+    }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ScheduleRow(
     schedule: FocusSchedule,
@@ -530,7 +551,13 @@ private fun ScheduleRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val seg = LocalSegmentPosition.current
     val summary = scheduleSummaryText(schedule)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = ListItemDefaults.segmentedShapes(seg.index, seg.count).shape,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -555,15 +582,16 @@ private fun ScheduleRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
             Icon(
                 imageVector = Icons.Outlined.Delete,
                 contentDescription = stringResource(R.string.delete_note),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
         Switch(checked = schedule.enabled, onCheckedChange = onToggle)
+    }
     }
 }
 
@@ -679,19 +707,38 @@ private fun FocusScheduleEditorSheet(
             }
 
             if (mode == ScheduleMode.REPEAT) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(VoidDimens.compactSpacing),
-                    verticalArrangement = Arrangement.spacedBy(VoidDimens.compactSpacing),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     dayLabels.forEach { (day, name) ->
-                        FilterChip(
-                            selected = day in repeatDays,
+                        val selected = day in repeatDays
+                        Surface(
                             onClick = {
-                                repeatDays = if (day in repeatDays) repeatDays - day else repeatDays + day
+                                repeatDays = if (selected) repeatDays - day else repeatDays + day
                                 validationError = null
                             },
-                            label = { Text(name) },
-                        )
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                            border = if (selected) null
+                            else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                        ) {
+                            androidx.compose.foundation.layout.Box(
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = name.take(2),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
                 }
                 Row(

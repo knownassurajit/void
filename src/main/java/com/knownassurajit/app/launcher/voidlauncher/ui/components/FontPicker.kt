@@ -134,8 +134,11 @@ fun FontPicker(
     val previewSpec = FontCatalog.find(previewId) ?: FontCatalog.default
     val groups = remember(query, kind, gmsAvailable) { FontCatalog.groups(query, kind, gmsAvailable) }
 
-    // Open with the selected family in view (the item before it, so a sticky header does not cover it).
-    val initialItem = remember { (groups.listIndexOf(selectedId)?.minus(1) ?: 0).coerceAtLeast(0) }
+    // Open with the selected family in view without clipping the top bundled rows under a sticky header.
+    val initialItem = remember {
+        val raw = groups.listIndexOf(selectedId) ?: 0
+        if (raw <= 3) 0 else (raw - 1).coerceAtLeast(0)
+    }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialItem)
     LaunchedEffect(listState) {
         snapshotFlow { query to kind }.drop(1).collect { listState.scrollToItem(0) }
@@ -277,7 +280,7 @@ private fun FontSpecimenCard(
                     text = fontSupportingText(spec),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).padding(end = VoidDimens.rowSpacing)
                 )
                 Button(onClick = onApply, enabled = !applied && !downloading) {
                     if (downloading) {

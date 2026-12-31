@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -235,6 +236,7 @@ private fun openScreenTimeDestination(context: android.content.Context) {
 fun HomeScreen(
     state: MainUiState,
     swipeGate: HomeSwipeGate = HomeSwipeGate.Open,
+    pagerOwnedEdges: Set<PanelEdge> = emptySet(),
     onOpenApps: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenNotifications: () -> Unit,
@@ -270,9 +272,8 @@ fun HomeScreen(
                 Toast.makeText(context, resources.getString(R.string.lock_needs_accessibility), Toast.LENGTH_LONG).show()
                 runCatching { context.startActivity(ScreenLockHelper.accessibilitySettingsIntent()) }
             }
-            ScreenLockResult.NEEDS_DEVICE_ADMIN -> {
-                Toast.makeText(context, resources.getString(R.string.lock_needs_device_admin), Toast.LENGTH_LONG).show()
-                runCatching { context.startActivity(ScreenLockHelper.deviceAdminSettingsIntent(context)) }
+            ScreenLockResult.UNSUPPORTED_API -> {
+                Toast.makeText(context, resources.getString(R.string.lock_unsupported_api), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -312,6 +313,7 @@ fun HomeScreen(
                 gate = swipeGate,
                 motion = motion,
                 isReordering = { isDraggingGlobalLatest.value },
+                yieldToParent = { edge -> edge in pagerOwnedEdges },
                 targetFor = { edge ->
                     val raw = homeSwipeSettings(latestState.value, prefs).targetFor(edge)
                     FocusModeHelper.effectiveSwipeTarget(raw, latestState.value.focusModeEnabled)
@@ -404,8 +406,8 @@ fun HomeScreen(
         }
 
         HomeEdgeExclusionStrips(
-            left = swipesActive && edgeSettings.targetFor(PanelEdge.Left) != SwipeTarget.None,
-            right = swipesActive && edgeSettings.targetFor(PanelEdge.Right) != SwipeTarget.None
+            left = swipesActive && (PanelEdge.Left in pagerOwnedEdges || edgeSettings.targetFor(PanelEdge.Left) != SwipeTarget.None),
+            right = swipesActive && (PanelEdge.Right in pagerOwnedEdges || edgeSettings.targetFor(PanelEdge.Right) != SwipeTarget.None)
         )
     }
 
@@ -860,6 +862,7 @@ private fun ColumnScope.HomeAppsSection(
 
         HomeFooterBlock(
             batteryLevel = state.batteryLevel,
+            showLockIcon = state.doubleTapToLockEnabled,
             focusModeEnabled = state.focusModeEnabled,
             focusModeHoldSeconds = state.focusModeHoldSeconds,
             onLockScreen = onLockScreen,
@@ -873,21 +876,25 @@ private fun ColumnScope.HomeAppsSection(
 @Composable
 private fun HomeFooterBlock(
     batteryLevel: Int,
+    showLockIcon: Boolean,
     focusModeEnabled: Boolean,
     focusModeHoldSeconds: Int,
     onLockScreen: () -> Unit,
     onRequestExitFocus: () -> Unit
 ) {
     // Battery % stays anchored on the start edge; Lock and Focus Mode icons stay on the right.
+    // Keeping a 32.dp minimum height prevents Battery % from shifting when both icons are hidden.
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 8.dp, bottom = 12.dp),
+            .padding(top = 8.dp, bottom = 12.dp)
+            .heightIn(min = 32.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         BatteryLabel(batteryLevel)
         FooterControls(
+            showLockIcon = showLockIcon,
             focusModeEnabled = focusModeEnabled,
             focusModeHoldSeconds = focusModeHoldSeconds,
             onLockScreen = onLockScreen,
@@ -911,6 +918,7 @@ private fun BatteryLabel(batteryLevel: Int) {
 
 @Composable
 private fun FooterControls(
+    showLockIcon: Boolean,
     focusModeEnabled: Boolean,
     focusModeHoldSeconds: Int,
     onLockScreen: () -> Unit,
@@ -926,16 +934,18 @@ private fun FooterControls(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(VoidDimens.compactSpacing)
     ) {
-        IconButton(
-            onClick = onLockScreen,
-            modifier = Modifier.size(32.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Lock,
-                contentDescription = stringResource(R.string.home_lock_screen),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
-                modifier = Modifier.size(18.dp)
-            )
+        if (showLockIcon) {
+            IconButton(
+                onClick = onLockScreen,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Lock,
+                    contentDescription = stringResource(R.string.home_lock_screen),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.50f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
         if (focusModeEnabled) {
             Box(

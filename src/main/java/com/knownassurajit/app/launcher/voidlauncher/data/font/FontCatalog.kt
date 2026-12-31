@@ -123,6 +123,7 @@ object FontCatalog {
      */
     val all: List<FontSpec> = listOf(
         bundled("google_sans", "Google Sans", naturalLineHeight = 1.25f),
+        bundled("albert_sans", "Albert Sans"),
         bundled("dm_sans", "DM Sans"),
         bundled("geist", "Geist"),
         bundled("inter", "Inter", naturalLineHeight = 1.21f),
@@ -130,7 +131,6 @@ object FontCatalog {
         bundled("plus_jakarta", "Plus Jakarta Sans", naturalLineHeight = 1.26f),
         google("actor", "Actor", FontKind.Sans, REGULAR_ONLY, 32),
         google("agdasima", "Agdasima", FontKind.Display, REGULAR_BOLD, 44),
-        google("albert_sans", "Albert Sans", FontKind.Sans, ALL_WEIGHTS, 180),
         google("alumni_sans", "Alumni Sans", FontKind.Display, ALL_WEIGHTS, 190),
         google("antic", "Antic", FontKind.Sans, REGULAR_ONLY, 37),
         google("antonio", "Antonio", FontKind.Display, ALL_WEIGHTS, 108),

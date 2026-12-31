@@ -63,9 +63,17 @@ object FontFamilies {
         variableFont(R.font.geist_variable, FontWeight.Bold)
     )
 
+    // Albert Sans (SIL OFL 1.1) ships as one variable file (wght 100..900), bundled for offline startup.
+    private val variableAlbertSans = FontFamily(
+        variableFont(R.font.albert_sans_variable, FontWeight.Normal),
+        variableFont(R.font.albert_sans_variable, FontWeight.Medium),
+        variableFont(R.font.albert_sans_variable, FontWeight.Bold)
+    )
+
     /** Families for every [FontSource.Bundled] catalog entry, by id. */
     internal val bundledFamilies: Map<String, FontFamily> = mapOf(
         "google_sans" to GoogleSansFamily,
+        "albert_sans" to variableAlbertSans,
         "dm_sans" to staticDmSans,
         "geist" to variableGeist,
         "inter" to staticInter,

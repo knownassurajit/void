@@ -214,6 +214,7 @@ internal fun Modifier.homeSwipe(
     gate: HomeSwipeGate,
     motion: VoidMotionScheme,
     isReordering: () -> Boolean,
+    yieldToParent: (PanelEdge) -> Boolean = { false },
     targetFor: (PanelEdge) -> SwipeTarget,
     onCommit: (SwipeTarget) -> Boolean
 ): Modifier {
@@ -222,6 +223,7 @@ internal fun Modifier.homeSwipe(
     val currentGate by rememberUpdatedState(gate)
     val currentMotion by rememberUpdatedState(motion)
     val currentIsReordering by rememberUpdatedState(isReordering)
+    val currentYieldToParent by rememberUpdatedState(yieldToParent)
     val currentTargetFor by rememberUpdatedState(targetFor)
     val currentOnCommit by rememberUpdatedState(onCommit)
     val currentHaptic by rememberUpdatedState(haptic)
@@ -236,7 +238,8 @@ internal fun Modifier.homeSwipe(
                 slopPx = viewConfiguration.touchSlop,
                 density = density,
                 longPressTimeoutMillis = viewConfiguration.longPressTimeoutMillis,
-                targetFor = { edge -> if (swipeAllowed()) currentTargetFor(edge) else SwipeTarget.None }
+                targetFor = { edge -> if (swipeAllowed()) currentTargetFor(edge) else SwipeTarget.None },
+                yieldToParent = { edge -> swipeAllowed() && currentYieldToParent(edge) }
             )
             // The velocity is that of the travel from the touch-down point, like the recognizer's distances.
             val velocityTracker = VelocityTracker()

@@ -44,11 +44,18 @@ class NotificationService : NotificationListenerService() {
         private fun backgroundStartBundle(): Bundle? {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return null
             return runCatching {
-                ActivityOptions.makeBasic()
-                    .setPendingIntentBackgroundActivityStartMode(
+                val options = ActivityOptions.makeBasic()
+                if (Build.VERSION.SDK_INT >= 36) {
+                    options.setPendingIntentBackgroundActivityStartMode(
+                        ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_IF_VISIBLE
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    options.setPendingIntentBackgroundActivityStartMode(
                         ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED
                     )
-                    .toBundle()
+                }
+                options.toBundle()
             }.getOrNull()
         }
 

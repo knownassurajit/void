@@ -3,6 +3,11 @@ package com.knownassurajit.app.launcher.voidlauncher.data
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import com.knownassurajit.app.launcher.voidlauncher.data.db.NoteDao
+import com.knownassurajit.app.launcher.voidlauncher.data.db.NoteEntity
+import com.knownassurajit.app.launcher.voidlauncher.data.db.VoidDatabase
+import com.knownassurajit.app.launcher.voidlauncher.helper.SyncLogStatus
+import com.knownassurajit.app.launcher.voidlauncher.helper.VoidSyncLogger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +34,7 @@ import java.util.WeakHashMap
 internal class NoteStore(
     private val prefs: SharedPreferences,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val noteDao: NoteDao? = null,
 ) {
     private val lock = Any()
 
@@ -43,14 +49,72 @@ internal class NoteStore(
     @Volatile
     private var initialized = false
 
+    @Volatile
+    private var observingRoom = false
+
     private var latestPendingSnapshot: List<NoteItem>? = null
     private var lastWriteJob: Job? = null
 
     suspend fun warmUp() {
+        val dao = noteDao
+        if (dao != null) {
+            withContext(ioDispatcher) {
+                val startedMs = System.currentTimeMillis()
+                val existingCount = runCatching { dao.count() }.getOrDefault(0)
+                if (existingCount == 0) {
+                    val legacyJson = prefs.getString(KEY_NOTES, "[]") ?: "[]"
+                    val legacyNotes = NoteCodec.parseNotes(legacyJson)
+                    if (legacyNotes.isNotEmpty()) {
+                        runCatching { dao.upsertAll(legacyNotes.map { it.toEntity() }) }
+                        VoidSyncLogger.record(
+                            source = "notes",
+                            status = SyncLogStatus.UPDATED,
+                            durationMs = System.currentTimeMillis() - startedMs,
+                            itemCount = legacyNotes.size,
+                            summary = "migrated_from_prefs",
+                        )
+                    }
+                }
+                val loaded = runCatching { dao.getAll().map { it.toModel() } }.getOrNull()
+                if (loaded != null) {
+                    synchronized(lock) {
+                        rawNotes.clear()
+                        rawNotes.addAll(loaded)
+                        _notesFlow.value = NoteCodec.sortNotes(rawNotes)
+                        initialized = true
+                    }
+                } else {
+                    synchronized(lock) { ensureLoadedLocked() }
+                }
+                startRoomObserverIfNeeded(dao)
+            }
+            return
+        }
         if (initialized) return
         withContext(ioDispatcher) {
             synchronized(lock) {
                 ensureLoadedLocked()
+            }
+        }
+    }
+
+    private fun startRoomObserverIfNeeded(dao: NoteDao) {
+        if (observingRoom) return
+        synchronized(lock) {
+            if (observingRoom) return
+            observingRoom = true
+        }
+        writerScope.launch {
+            dao.observeAll().collect { entities ->
+                val items = entities.map { it.toModel() }
+                synchronized(lock) {
+                    if (latestPendingSnapshot == null) {
+                        rawNotes.clear()
+                        rawNotes.addAll(items)
+                        _notesFlow.value = NoteCodec.sortNotes(items)
+                        initialized = true
+                    }
+                }
             }
         }
     }
@@ -160,14 +224,46 @@ internal class NoteStore(
                 next
             } ?: return@launch
             val encoded = NoteCodec.encodeNotes(toWrite)
+            val dao = noteDao
+            if (dao != null) {
+                runCatching {
+                    val existingIds = dao.getAll().mapTo(HashSet()) { it.id }
+                    val newIds = toWrite.mapTo(HashSet()) { it.id }
+                    dao.upsertAll(toWrite.map { it.toEntity() })
+                    existingIds.filterNot { it in newIds }.forEach { dao.deleteById(it) }
+                }.onFailure {
+                    Log.w(TAG, "notes_room_write_failed reason=${it.javaClass.simpleName}")
+                }
+            }
             prefs.edit().putString(KEY_NOTES, encoded).commit()
         }
     }
 
     companion object {
         const val KEY_NOTES = "notes_json"
+        private const val TAG = "NoteStore"
     }
 }
+
+private fun NoteItem.toEntity() = NoteEntity(
+    id = id,
+    text = text,
+    isCompleted = isCompleted,
+    isStarred = isStarred,
+    priority = priority,
+    createdAt = createdAt,
+    reminderTime = reminderTime,
+)
+
+private fun NoteEntity.toModel() = NoteItem(
+    id = id,
+    text = text,
+    isCompleted = isCompleted,
+    isStarred = isStarred,
+    priority = priority,
+    createdAt = createdAt,
+    reminderTime = reminderTime,
+)
 
 internal object NoteCodec {
     private const val TAG = "NoteRepository"
@@ -291,7 +387,11 @@ class NoteRepository internal constructor(
             val appContext = context.applicationContext ?: context
             synchronized(this) {
                 return stores.getOrPut(appContext) {
-                    NoteStore(appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE))
+                    val dao = runCatching { VoidDatabase.get(appContext).noteDao() }.getOrNull()
+                    NoteStore(
+                        prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+                        noteDao = dao,
+                    )
                 }
             }
         }

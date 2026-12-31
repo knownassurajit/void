@@ -7,7 +7,10 @@ import android.graphics.drawable.Drawable
 import android.os.SystemClock
 import android.util.Log
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
+import com.knownassurajit.app.launcher.voidlauncher.data.VoidDataStore
 import com.knownassurajit.app.launcher.voidlauncher.data.WidgetInfo
+import com.knownassurajit.app.launcher.voidlauncher.data.db.CachedWidgetEntity
+import com.knownassurajit.app.launcher.voidlauncher.data.db.VoidDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -143,16 +146,78 @@ object WidgetCacheManager {
         val appContext = context.applicationContext
         withContext(Dispatchers.IO) {
             refreshMutex.withLock {
-                val fresh = queryWidgets(appContext)
-                val previous = _allWidgetsFlow.value
-                val changed = WidgetCacheLogic.hasProviderListChanged(
-                    previous = previous.map { WidgetCacheLogic.ProviderFingerprint(it.key, it.label, it.appName) },
-                    fresh = fresh.map { WidgetCacheLogic.ProviderFingerprint(it.key, it.label, it.appName) },
-                )
-                if (!_hasLoadedFlow.value || changed) {
-                    _allWidgetsFlow.value = fresh
+                val startedMs = System.currentTimeMillis()
+                try {
+                    val fresh = queryWidgets(appContext)
+                    val previous = _allWidgetsFlow.value
+                    val fp = ChangeGate.fingerprintOf(
+                        fresh.map { "${it.key}|${it.label}|${it.appName}" }
+                    )
+                    val gateChanged = VoidSyncLogger.gate.shouldApply("widgets_cache", fp, startedMs)
+                    val listChanged = WidgetCacheLogic.hasProviderListChanged(
+                        previous = previous.map { WidgetCacheLogic.ProviderFingerprint(it.key, it.label, it.appName) },
+                        fresh = fresh.map { WidgetCacheLogic.ProviderFingerprint(it.key, it.label, it.appName) },
+                    )
+                    if (!_hasLoadedFlow.value || gateChanged || listChanged) {
+                        _allWidgetsFlow.value = fresh
+                        val prefs = Prefs.get(appContext)
+                        val pinned = prefs.pinnedWidgets
+                        val idMap = WidgetCacheLogic.parseWidgetIdMap(prefs.widgetAllocatedIds)
+                        val entities = fresh.map { info ->
+                            val span = WidgetLayoutHelper.defaultSpan(
+                                minWidthDp = info.provider.minWidth,
+                                minHeightDp = info.provider.minHeight,
+                                targetCellWidth = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                    info.provider.targetCellWidth
+                                } else 0,
+                                targetCellHeight = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                    info.provider.targetCellHeight
+                                } else 0,
+                            )
+                            CachedWidgetEntity(
+                                widgetKey = info.key,
+                                packageName = info.provider.provider.packageName,
+                                className = info.provider.provider.className,
+                                label = info.label,
+                                appName = info.appName,
+                                isPinned = info.key in pinned,
+                                appWidgetId = idMap[info.key],
+                                spanColumns = span.columns,
+                                spanRows = span.rows,
+                                gridColumn = null,
+                                gridRow = null,
+                                updatedAtMillis = startedMs,
+                            )
+                        }
+                        runCatching {
+                            VoidDatabase.get(appContext).cachedWidgetDao().replaceAll(entities)
+                        }
+                        WidgetImageCache.pruneExpiredSnapshots(appContext, idMap.values.toSet(), startedMs)
+                        VoidDataStore.setLongAsync(appContext, VoidDataStore.KEY_LAST_WIDGETS_SYNC_MS, startedMs)
+                        VoidSyncLogger.record(
+                            source = "widgets_cache",
+                            status = SyncLogStatus.UPDATED,
+                            durationMs = System.currentTimeMillis() - startedMs,
+                            itemCount = fresh.size,
+                        )
+                    } else {
+                        VoidSyncLogger.record(
+                            source = "widgets_cache",
+                            status = SyncLogStatus.NO_CHANGE,
+                            durationMs = System.currentTimeMillis() - startedMs,
+                            itemCount = fresh.size,
+                        )
+                    }
+                    _hasLoadedFlow.value = true
+                } catch (e: Exception) {
+                    Log.w(TAG, "widget_refresh_failed reason=${e.javaClass.simpleName}")
+                    VoidSyncLogger.record(
+                        source = "widgets_cache",
+                        status = SyncLogStatus.ERROR,
+                        durationMs = System.currentTimeMillis() - startedMs,
+                        summary = e.javaClass.simpleName,
+                    )
                 }
-                _hasLoadedFlow.value = true
             }
         }
     }

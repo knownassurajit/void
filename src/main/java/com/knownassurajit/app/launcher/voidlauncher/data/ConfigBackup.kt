@@ -69,6 +69,9 @@ object PrefsGuardrails {
         "FOCUS_MODE_MANUAL_END_MILLIS",
         "FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS",
         "FOCUS_MODE_PREV_INTERRUPTION_FILTER",
+        "BACKUP_TREE_URI",
+        "LAST_AUTO_BACKUP_MS",
+        "DATASTORE_REVERSE_RECOVERY_DONE",
         SCHEMA_VERSION_KEY,
         SwipeSideMigration.DONE_KEY,
     )
@@ -121,6 +124,7 @@ object PrefsGuardrails {
             "FOCUS_MODE_SCHEDULES_ENABLED",
             "FOCUS_MODE_MANUAL_ACTIVE",
             "FOCUS_MODE_SYNC_DND",
+            "DATASTORE_REVERSE_RECOVERY_DONE",
             "DOUBLE_TAP_TO_LOCK",
             SwipeSideMigration.DONE_KEY,
         ).forEach { put(it, PrefType.BOOLEAN) }
@@ -144,6 +148,7 @@ object PrefsGuardrails {
             "HOME_APPS_FONT_WEIGHT",
             "FOCUS_MODE_HOLD_SECONDS",
             "FOCUS_MODE_PREV_INTERRUPTION_FILTER",
+            "BACKUP_RETENTION_COUNT",
             SCHEMA_VERSION_KEY,
         ).forEach { put(it, PrefType.INT) }
 
@@ -155,6 +160,7 @@ object PrefsGuardrails {
             "LAUNCHER_RESTART_TIMESTAMP",
             "FOCUS_MODE_MANUAL_END_MILLIS",
             "FOCUS_MODE_SUPPRESSED_UNTIL_MILLIS",
+            "LAST_AUTO_BACKUP_MS",
         ).forEach { put(it, PrefType.LONG) }
 
         // Floats
@@ -202,6 +208,8 @@ object PrefsGuardrails {
             "CALENDAR_APP_USER",
             "CALENDAR_APP_CLASS_NAME",
             "FOCUS_MODE_SCHEDULES",
+            "BACKUP_SCHEDULE_MODE",
+            "BACKUP_TREE_URI",
             "HIDDEN_APPS_PIN_HASH",
             "HIDDEN_APPS_PIN_SALT",
             "HIDDEN_APPS_SQ_HASH_1",

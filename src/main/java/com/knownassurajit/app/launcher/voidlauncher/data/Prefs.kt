@@ -84,6 +84,41 @@ data class ConfigImportApplied(
 )
 
 class Prefs private constructor(context: Context) {
+    var backupScheduleMode: String
+        get() = safeStringNullable("BACKUP_SCHEDULE_MODE")
+            ?: VoidDataStore.getString(VoidDataStore.KEY_BACKUP_SCHEDULE_MODE, "OFF")
+        set(value) {
+            val normalized = when (value) {
+                "WEEKLY", "DAILY" -> value
+                else -> "OFF"
+            }
+            prefs.edit { putString("BACKUP_SCHEDULE_MODE", normalized) }
+            VoidDataStore.setStringAsync(appContext, VoidDataStore.KEY_BACKUP_SCHEDULE_MODE, normalized)
+        }
+
+    var backupTreeUri: String
+        get() = safeStringNullable("BACKUP_TREE_URI")
+            ?: VoidDataStore.getString(VoidDataStore.KEY_BACKUP_TREE_URI, "")
+        set(value) {
+            prefs.edit { putString("BACKUP_TREE_URI", value) }
+            VoidDataStore.setStringAsync(appContext, VoidDataStore.KEY_BACKUP_TREE_URI, value)
+        }
+
+    var backupRetentionCount: Int
+        get() = safeInt("BACKUP_RETENTION_COUNT", 5).coerceIn(1, 14)
+        set(value) {
+            val coerced = value.coerceIn(1, 14)
+            prefs.edit { putInt("BACKUP_RETENTION_COUNT", coerced) }
+            VoidDataStore.setIntAsync(appContext, VoidDataStore.KEY_BACKUP_RETENTION_COUNT, coerced)
+        }
+
+    var lastAutoBackupMillis: Long
+        get() = safeLong("LAST_AUTO_BACKUP_MS", 0L)
+        set(value) {
+            prefs.edit { putLong("LAST_AUTO_BACKUP_MS", value) }
+            VoidDataStore.setLongAsync(appContext, VoidDataStore.KEY_LAST_AUTO_BACKUP_MS, value)
+        }
+
     companion object {
         @Volatile
         private var instance: Prefs? = null
@@ -322,11 +357,17 @@ class Prefs private constructor(context: Context) {
         HIDDEN_APPS
     )
 
+    private val appContext = context.applicationContext
+
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         // Android sends key == null on clear(); never propagate a wipe into the recovery snapshot.
         if (key == null) return@OnSharedPreferenceChangeListener
         if (key in homescreenPrefKeys) emitHomescreenPrefs()
         mirrorKeyToSnapshot(key)
+        val rawValue = prefs.all[key]
+        if (rawValue != null && !key.startsWith("HIDDEN_APPS_")) {
+            VoidDataStore.mirrorValueAsync(appContext, key, rawValue)
+        }
     }
 
     private val _homescreenPreferences: MutableStateFlow<HomescreenPreferences>
@@ -338,6 +379,7 @@ class Prefs private constructor(context: Context) {
         prefs = activePrefs
 
         migrateLegacyPrefsFiles(context)
+        val recoveredFromDataStore = VoidDataStore.restoreIntoSharedPrefsIfNeeded(appContext, activePrefs)
         restoreSnapshotIfWiped()
         ensureMaxHomeAppsResolved()
         migrateSwipeSides()
@@ -345,11 +387,13 @@ class Prefs private constructor(context: Context) {
 
         hasSnapshotablePrefs = PrefsGuardrails.shouldUpdateSnapshot(prefs.all)
         if (hasSnapshotablePrefs &&
-            safeInt(PrefsGuardrails.SCHEMA_VERSION_KEY, 0, snapshotPrefs) < PrefsGuardrails.CURRENT_SCHEMA_VERSION
+            (recoveredFromDataStore > 0 ||
+                safeInt(PrefsGuardrails.SCHEMA_VERSION_KEY, 0, snapshotPrefs) < PrefsGuardrails.CURRENT_SCHEMA_VERSION)
         ) {
             persistFullSnapshot(commit = true)
         }
 
+        VoidDataStore.ensureStarted(appContext)
         _homescreenPreferences = MutableStateFlow(readHomescreenPreferences())
         homescreenPreferences = _homescreenPreferences.asStateFlow()
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
@@ -406,7 +450,9 @@ class Prefs private constructor(context: Context) {
         val isRename = PrefsGuardrails.isAppRenameKey(key)
         if (!isExportable && !isRename) return
         if (!prefs.contains(key)) {
-            if (hasSnapshotablePrefs) snapshotPrefs.edit { remove(key) }
+            if (hasSnapshotablePrefs && PrefsGuardrails.shouldUpdateSnapshot(prefs.all)) {
+                snapshotPrefs.edit { remove(key) }
+            }
             return
         }
         val raw: Any? = if (isExportable) {

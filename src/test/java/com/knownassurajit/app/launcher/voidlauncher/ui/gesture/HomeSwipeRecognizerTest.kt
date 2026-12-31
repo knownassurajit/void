@@ -447,4 +447,35 @@ class HomeSwipeRecognizerTest {
         assertTrue(r.releaseVelocity(999f, -800f) < 0f)
         assertEquals(-800f * SwipeMath.rubberBandSlope(64f, limitPx), r.releaseVelocity(999f, -800f), 0.001f)
     }
+
+    // ---- yielding pager-owned edges to parent HorizontalPager ----
+
+    @Test
+    fun edgeYieldedToParent_givesUpWithoutConsumingOrTracking() {
+        val r = HomeSwipeRecognizer(
+            slopPx = slop,
+            density = density,
+            longPressTimeoutMillis = longPress,
+            targetFor = everything,
+            yieldToParent = { edge -> edge == PanelEdge.Left },
+        )
+        val step = r.move(30f, 0f)
+        assertEquals(HomeSwipeStep.GiveUp, step)
+        assertFalse(step.consumesPointer)
+        assertEquals(PanelEdge.None, r.edge)
+        assertEquals(HomeSwipeStep.GiveUp, r.move(20f, 0f))
+    }
+
+    @Test
+    fun nonYieldedEdge_stillTracksNormallyWhenOppositeEdgeYields() {
+        val r = HomeSwipeRecognizer(
+            slopPx = slop,
+            density = density,
+            longPressTimeoutMillis = longPress,
+            targetFor = everything,
+            yieldToParent = { edge -> edge == PanelEdge.Left },
+        )
+        assertTrue(r.move(-30f, 0f) is HomeSwipeStep.Tracking)
+        assertEquals(PanelEdge.Right, r.edge)
+    }
 }

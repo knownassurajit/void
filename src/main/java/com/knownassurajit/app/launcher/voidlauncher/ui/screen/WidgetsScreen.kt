@@ -130,6 +130,8 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import com.knownassurajit.app.launcher.voidlauncher.helper.WidgetImageCache
 import com.knownassurajit.app.launcher.voidlauncher.LocalFixedStatusBarHeight
 import com.knownassurajit.app.launcher.voidlauncher.R
 import com.knownassurajit.app.launcher.voidlauncher.data.Prefs
@@ -586,7 +588,8 @@ private const val GHOST_SCALE = 1.04f
 @Composable
 fun WidgetsScreen(
     onBack: () -> Unit,
-    viewModel: WidgetsViewModel = viewModel()
+    viewModel: WidgetsViewModel = viewModel(),
+    onDragActiveChanged: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val widgetBindDenied = stringResource(R.string.widget_bind_denied)
@@ -613,6 +616,13 @@ fun WidgetsScreen(
     var pendingGrant by remember { mutableStateOf<WidgetGrant?>(null) }
     var followUpIntent by remember { mutableStateOf<Intent?>(null) }
     var drag by remember { mutableStateOf<WidgetDrag?>(null) }
+    val dragActive = drag != null || selectedWidgetKey != null
+    LaunchedEffect(dragActive) {
+        onDragActiveChanged(dragActive)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onDragActiveChanged(false) }
+    }
     // Bumped after each auto-scroll step, so the landing cell is recomputed while the finger rests.
     var scrollTick by remember { mutableIntStateOf(0) }
     val refs = remember { WidgetLayoutRefs() }
@@ -1067,6 +1077,25 @@ private fun LiveWidgetItem(
     // The item stays in place while held (a snapshot follows the finger), so its coordinates stay valid.
     val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val hostView = remember { arrayOfNulls<View>(1) }
+    val appContext = LocalContext.current.applicationContext
+    var snapshotBitmap by remember(widgetId) { mutableStateOf<ImageBitmap?>(null) }
+    var hostReady by remember(widgetId) { mutableStateOf(false) }
+    LaunchedEffect(widgetId) {
+        if (snapshotBitmap == null) {
+            snapshotBitmap = WidgetImageCache.loadWidgetSnapshot(appContext, widgetId)?.asImageBitmap()
+        }
+    }
+    LaunchedEffect(widgetId, widthDp, heightDp, hostReady) {
+        if (hostReady && widthDp > 0 && heightDp > 0) {
+            kotlinx.coroutines.delay(900L)
+            val view = hostView[0] ?: return@LaunchedEffect
+            if (view.width > 0 && view.height > 0 && view.isLaidOut) {
+                runCatching { view.drawToBitmap() }.getOrNull()?.let { bmp ->
+                    WidgetImageCache.saveWidgetSnapshot(appContext, widgetId, bmp)
+                }
+            }
+        }
+    }
     // The size last sent to the provider: options go out only when it changes, never per recomposition.
     val appliedSize = remember { intArrayOf(0, 0) }
     val resizeMode = widget.provider.resizeMode
@@ -1137,6 +1166,17 @@ private fun LiveWidgetItem(
                 }
             }
     ) {
+        if (!hostReady) {
+            snapshotBitmap?.let { bmp ->
+                Image(
+                    bitmap = bmp,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(shape),
+                )
+            }
+        }
         AndroidView(
             factory = { ctx ->
                 try {
@@ -1144,6 +1184,7 @@ private fun LiveWidgetItem(
                         WidgetLayoutHelper.applyHostSize(view, widgetId, widthDp, heightDp)
                         appliedSize[0] = widthDp
                         appliedSize[1] = heightDp
+                        view.post { hostReady = true }
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "widget_view_failed reason=${e.javaClass.simpleName}")
@@ -1152,13 +1193,17 @@ private fun LiveWidgetItem(
             },
             modifier = Modifier
                 .fillMaxSize()
-                .clip(shape),
+                .clip(shape)
+                .graphicsLayer { alpha = if (hostReady || snapshotBitmap == null) 1f else 0f },
             update = { view ->
                 val host = view as? AppWidgetHostView ?: return@AndroidView
                 if (appliedSize[0] != widthDp || appliedSize[1] != heightDp) {
                     WidgetLayoutHelper.applyHostSize(host, widgetId, widthDp, heightDp)
                     appliedSize[0] = widthDp
                     appliedSize[1] = heightDp
+                }
+                if (!hostReady && host.childCount > 0) {
+                    hostReady = true
                 }
             }
         )
@@ -1513,11 +1558,18 @@ private fun WidgetPickerCard(
             .padding(VoidDimens.compactSpacing)
     ) {
         Box {
-            WidgetPreviewThumb(
-                drawable = preview,
+            val ctx = LocalContext.current
+            val previewModel = remember(widget.key) { WidgetImageCache.previewRequest(ctx, widget) }
+            val imageLoader = remember(ctx) { WidgetImageCache.loader(ctx) }
+            AsyncImage(
+                model = previewModel,
+                imageLoader = imageLoader,
+                contentDescription = null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(96.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
             )
             if (pinned) {
                 Icon(

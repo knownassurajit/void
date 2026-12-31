@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.knownassurajit.app.launcher.voidlauncher.R
@@ -139,6 +141,16 @@ fun SettingsSection(
 @Composable
 private fun segmentShapes() = LocalSegmentPosition.current.let { ListItemDefaults.segmentedShapes(it.index, it.count) }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun segmentColors() = ListItemDefaults.segmentedColors(
+    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    leadingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    trailingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    supportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)
+
 @Composable
 private fun Subtitle(text: String) {
     if (text.isNotEmpty()) Text(text, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -159,6 +171,7 @@ fun SettingActionItem(
     SegmentedListItem(
         onClick = onClick,
         shapes = segmentShapes(),
+        colors = segmentColors(),
         leadingContent = icon,
         supportingContent = if (subtitle.isEmpty()) null else { { Subtitle(subtitle) } },
         trailingContent = trailing
@@ -175,10 +188,12 @@ fun SettingToggleItem(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    // Use onClick + explicit Switch semantics rather than SegmentedListItem(checked = ...) so
+    // checked rows keep the same uniform OLED surface and crisp text contrast as unchecked rows.
     SegmentedListItem(
-        checked = checked,
-        onCheckedChange = onCheckedChange,
+        onClick = { onCheckedChange(!checked) },
         shapes = segmentShapes(),
+        colors = segmentColors(),
         leadingContent = icon,
         supportingContent = if (subtitle.isEmpty()) null else { { Subtitle(subtitle) } },
         trailingContent = {
@@ -191,6 +206,10 @@ fun SettingToggleItem(
                     null
                 }
             )
+        },
+        modifier = Modifier.semantics {
+            role = Role.Switch
+            toggleableState = ToggleableState(checked)
         }
     ) { Text(title) }
 }
@@ -220,9 +239,14 @@ fun SettingSliderItem(
 
     SegmentedListItem(
         shapes = segmentShapes(),
+        colors = segmentColors(),
         leadingContent = icon,
         trailingContent = {
-            Text(shownValue, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(
+                text = shownValue,
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.primary
+            )
         },
         supportingContent = {
             Column {
@@ -255,6 +279,7 @@ fun <T> SettingChoiceItem(
 ) {
     SegmentedListItem(
         shapes = segmentShapes(),
+        colors = segmentColors(),
         leadingContent = icon,
         supportingContent = {
             Column {
@@ -317,6 +342,7 @@ fun SettingCounterItem(
 ) {
     SegmentedListItem(
         shapes = segmentShapes(),
+        colors = segmentColors(),
         leadingContent = icon,
         supportingContent = if (subtitle.isEmpty()) null else { { Subtitle(subtitle) } },
         trailingContent = {
@@ -326,7 +352,7 @@ fun SettingCounterItem(
                 }
                 Text(
                     text = "$value",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                     modifier = Modifier.padding(horizontal = VoidDimens.rowSpacing)
                 )
                 FilledTonalIconButton(onClick = { onChange(value + 1) }, enabled = value < range.last) {

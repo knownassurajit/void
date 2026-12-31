@@ -54,7 +54,7 @@ import com.knownassurajit.app.launcher.voidlauncher.helper.getUserHandleFromStri
 import com.knownassurajit.app.launcher.voidlauncher.helper.openCalendar
 import com.knownassurajit.app.launcher.voidlauncher.ui.gesture.homeSwipeGate
 import com.knownassurajit.app.launcher.voidlauncher.ui.screen.AppDrawerScreen
-import com.knownassurajit.app.launcher.voidlauncher.ui.screen.HomeScreen
+import com.knownassurajit.app.launcher.voidlauncher.ui.screen.LauncherPagerShell
 import com.knownassurajit.app.launcher.voidlauncher.ui.screen.NotesScreen
 import com.knownassurajit.app.launcher.voidlauncher.ui.screen.NotificationSummaryScreen
 import com.knownassurajit.app.launcher.voidlauncher.ui.screen.NotificationsScreen
@@ -242,17 +242,14 @@ class MainActivity : ComponentActivity() {
                             // second panel on top.
                             val topEntry by navController.currentBackStackEntryFlow.collectAsState(navController.currentBackStackEntry)
                             val homeLifecycle by homeEntry.lifecycle.currentStateAsState()
-                            HomeScreen(
+                            val prefs = remember { com.knownassurajit.app.launcher.voidlauncher.data.Prefs.get(this@MainActivity) }
+                            LauncherPagerShell(
                                 state = uiState,
-                                swipeGate = homeSwipeGate(
+                                prefs = prefs,
+                                baseSwipeGate = homeSwipeGate(
                                     isOnTop = topEntry?.id == homeEntry.id,
                                     isResumed = homeLifecycle.isAtLeast(Lifecycle.State.RESUMED)
                                 ),
-                                onOpenApps = {
-                                    if (!uiState.focusModeEnabled) {
-                                        navController.navigate(AppDrawerRoute) { launchSingleTop = true }
-                                    }
-                                },
                                 onOpenSettings = {
                                     if (!uiState.focusModeEnabled) {
                                         navController.navigate(SettingsRoute) { launchSingleTop = true }
@@ -261,16 +258,27 @@ class MainActivity : ComponentActivity() {
                                 onOpenNotifications = {
                                     SystemPanelHelper.expandNotifications(this@MainActivity)
                                 },
-                                onOpenNotificationSummary = { navController.navigate(NotificationSummaryRoute) { launchSingleTop = true } },
-                                onOpenWidgets = { navController.navigate(WidgetsRoute) { launchSingleTop = true } },
-                                onOpenNotes = { navController.navigate(NotesRoute) { launchSingleTop = true } },
+                                onOpenNotificationSummaryRoute = { navController.navigate(NotificationSummaryRoute) { launchSingleTop = true } },
+                                onOpenWidgetsRoute = { navController.navigate(WidgetsRoute) { launchSingleTop = true } },
+                                onOpenNotesRoute = { navController.navigate(NotesRoute) { launchSingleTop = true } },
                                 onLaunchSwipeApp = { packageName, enterFrom ->
                                     mainViewModel.launchSwipeApp(packageName, enterFrom)
                                 },
                                 onAppClick = { app -> launchHomeApp(app) },
                                 onClockClick = { mainViewModel.setDefaultClockApp() },
                                 onDateClick = { openCalendar(this@MainActivity) },
-                                onHomeAppsChanged = { viewModel.refreshFromPrefs() }
+                                onHomeAppsChanged = { viewModel.refreshFromPrefs() },
+                                drawerContent = { onDrawerBack, onDrawerSettings, onDrawerWidgets ->
+                                    AppDrawerScreen(
+                                        onBack = onDrawerBack,
+                                        onAppClick = { app ->
+                                            mainViewModel.selectedApp(app, com.knownassurajit.app.launcher.voidlauncher.data.Constants.FLAG_LAUNCH_APP)
+                                        },
+                                        onOpenSettings = onDrawerSettings,
+                                        onOpenWidgets = onDrawerWidgets,
+                                        privateSpacePlacement = uiState.privateSpacePlacement,
+                                    )
+                                },
                             )
                         }
                     composable<AppDrawerRoute> { backStackEntry ->

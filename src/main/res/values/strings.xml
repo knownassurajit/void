@@ -379,7 +379,7 @@
     <string name="settings_apps_color">App label color</string>
     <string name="settings_apps_opacity">App label opacity</string>
     <string name="settings_private_space_icon_color">Icon color</string>
-    <string name="settings_private_space_icon_color_subtitle">Lock, settings and shield icons</string>
+    <string name="settings_private_space_icon_color_subtitle">Private Space icons</string>
     <string name="settings_enable_gestures">Side swipes</string>
     <string name="settings_enable_gestures_subtitle">Swipe left or right on Home to run an action</string>
     <string name="swipe_left_hint">Finger moves left; opens from the right edge</string>
@@ -489,7 +489,7 @@
 
     <!-- Screen lock -->
     <string name="settings_double_tap_lock">Double tap to lock</string>
-    <string name="settings_double_tap_lock_subtitle">Double-tap empty space on Home to lock the screen</string>
+    <string name="settings_double_tap_lock_subtitle">Double-tap empty space or tap the Home lock icon to lock the screen</string>
     <string name="home_lock_screen">Lock screen</string>
     <string name="lock_needs_accessibility">Enable VOID in Accessibility settings to lock while keeping fingerprint unlock.</string>
     <string name="lock_needs_device_admin">Enable Device Admin to lock the screen on this Android version.</string>
@@ -555,14 +555,18 @@
 
     <!-- Settings Hub -->
     <string name="settings_back">Back</string>
+    <string name="settings_hub_group_personalize">Personalization</string>
+    <string name="settings_hub_group_behavior">Interaction &amp; focus</string>
+    <string name="settings_hub_group_system">Privacy &amp; system</string>
     <string name="settings_hub_appearance_sub">Font, status bar, and motion</string>
     <string name="settings_hub_home_sub">Layout, clock, and pinned apps</string>
     <string name="settings_hub_drawer_sub">App list and Private Space</string>
     <string name="settings_hub_gestures_sub">Side swipes, swipe-down, and back</string>
-    <string name="settings_hub_features_sub">Panels and Focus mode</string>
+    <string name="settings_hub_features_sub">Widgets, Notes, and Summary</string>
     <string name="settings_hub_privacy_sub">Hidden apps and 4-digit PIN</string>
-    <string name="settings_hub_backup_sub">Export or restore configuration</string>
+    <string name="settings_hub_backup_sub">Export, restore, and sync log</string>
     <string name="settings_hub_permissions_sub">System access and default launcher</string>
+    <string name="focus_saved_schedules">Saved schedules</string>
 
     <!-- Native system integrations -->
     <string name="screen_time_today_app">Today: %1$s</string>
@@ -576,4 +580,37 @@
     <string name="focus_dnd_access_required">Grant Do Not Disturb access to let Focus mode sync system DND</string>
     <string name="default_launcher_active">VOID is your default launcher</string>
     <string name="default_launcher_set_prompt">Tap to set VOID as your default home app</string>
+    <string name="lock_unsupported_api">Screen lock requires Android 9 (API 28) or newer.</string>
+
+    <!-- Scheduled backups & diagnostics -->
+    <string name="backup_auto_title">Scheduled auto-backup</string>
+    <string name="backup_auto_desc">Exports preferences automatically to your selected folder via SAF (excludes PIN and security-question hashes).</string>
+    <string name="backup_schedule_off">Off</string>
+    <string name="backup_schedule_weekly">Weekly</string>
+    <string name="backup_schedule_daily">Daily</string>
+    <string name="backup_folder_title">Backup folder</string>
+    <string name="backup_folder_unset">Tap to choose a folder for automatic backups</string>
+    <string name="backup_folder_set">Folder connected for scheduled backups</string>
+    <string name="backup_retention_title">Keep latest backups</string>
+    <string name="backup_retention_subtitle">Older auto-backups are pruned automatically</string>
+    <string name="backup_run_now">Back up now</string>
+    <string name="backup_last_run">Last backup: %1$s</string>
+    <string name="backup_never_run">Never</string>
+    <string name="diagnostics_sync_log_title">Sync log</string>
+    <string name="diagnostics_sync_log_subtitle">Timestamped change-gate diagnostics (no personal data)</string>
+    <string name="diagnostics_sync_log_empty">No sync entries recorded yet.</string>
+
+    <!-- Security compatibility -->
+    <string name="security_compat_title">Security compatibility</string>
+    <string name="security_compat_disclaimer">No Android app can self-whitelist inside third-party banking checks. Disabling optional permissions below reduces false-positive alerts.</string>
+    <string name="security_compat_status_attention">Review optional signals</string>
+    <string name="security_compat_status_clean">Minimal footprint</string>
+    <string name="security_compat_all_clear">No common banking/security scanner flags detected.</string>
+    <string name="security_warn_debug_build">Debug build (debuggable / debug certificate) — use a signed release build from master for banking/UPI apps.</string>
+    <string name="security_warn_accessibility">Accessibility Service is enabled (used for screen lock &amp; shade gestures) — some banking apps block any active accessibility service.</string>
+    <string name="security_warn_nls">Notification Listener is active — optional; only needed for live notification panels.</string>
+    <string name="security_warn_battery">Battery optimization is active — whitelist VOID below so Focus Mode and scheduled backups stay reliable.</string>
+    <string name="security_warn_default_home">VOID is not currently set as the default home app.</string>
+    <string name="perm_battery_title">Battery optimization</string>
+    <string name="perm_battery_body">Open system battery settings to exclude VOID from aggressive background killing</string>
 </resources>

@@ -18,6 +18,10 @@ profileinstaller = "1.4.1"
 mlkitSummarization = "1.0.0-beta1"
 mlkitPrompt = "1.0.0-beta4"
 coroutinesPlayServices = "1.11.0"
+ksp = "2.3.16"
+room = "2.8.5"
+datastore = "1.3.0"
+coil = "3.6.3"
 
 [libraries]
 core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -43,6 +47,12 @@ navigation-compose = { module = "androidx.navigation:navigation-compose", versio
 # Misc
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serializationJson" }
 profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
+datastore-preferences = { module = "androidx.datastore:datastore-preferences", version.ref = "datastore" }
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
+room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
 
 # Integrated-flavor only (ML Kit GenAI)
 mlkit-genai-summarization = { module = "com.google.mlkit:genai-summarization", version.ref = "mlkitSummarization" }
@@ -61,3 +71,4 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlinStdlib" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlinStdlib" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlinStdlib" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

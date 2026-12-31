@@ -47,8 +47,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.knownassurajit.app.launcher.voidlauncher.data.AppNotificationSummary
+import com.knownassurajit.app.launcher.voidlauncher.data.db.NotificationSummaryEntity
+import com.knownassurajit.app.launcher.voidlauncher.data.db.VoidDatabase
 import com.knownassurajit.app.launcher.voidlauncher.helper.AiSummarizer
 import com.knownassurajit.app.launcher.voidlauncher.helper.NotificationService
+import com.knownassurajit.app.launcher.voidlauncher.helper.SyncLogStatus
+import com.knownassurajit.app.launcher.voidlauncher.helper.VoidSyncLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -152,7 +156,17 @@ class NotificationSummaryViewModel(application: Application) : AndroidViewModel(
     private val _isAiAvailable = MutableStateFlow<Boolean?>(null)
     val isAiAvailable: StateFlow<Boolean?> = _isAiAvailable.asStateFlow()
 
+    private val summaryDao = runCatching { VoidDatabase.get(application.applicationContext).notificationSummaryDao() }.getOrNull()
+
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            summaryDao?.observeAll()?.collect { rows ->
+                rows.forEach { row ->
+                    NotificationSummaryCache.put(row.packageName, row.fingerprint, row.aiSummary)
+                }
+            }
+        }
+
         viewModelScope.launch {
             _isAiAvailable.value = summarizer.isAvailable()
         }
@@ -207,6 +221,23 @@ class NotificationSummaryViewModel(application: Application) : AndroidViewModel(
 
                         val finalSummary = aiResult ?: texts.joinToString(". ")
                         NotificationSummaryCache.put(group.packageName, fingerprint, finalSummary)
+                        launch(Dispatchers.IO) {
+                            runCatching {
+                                summaryDao?.upsert(
+                                    NotificationSummaryEntity(
+                                        packageName = group.packageName,
+                                        fingerprint = fingerprint,
+                                        aiSummary = finalSummary,
+                                        updatedAtMillis = System.currentTimeMillis(),
+                                    )
+                                )
+                            }
+                            VoidSyncLogger.record(
+                                source = "notif_summary",
+                                status = SyncLogStatus.UPDATED,
+                                itemCount = group.notifications.size,
+                            )
+                        }
                         _summaries.value = _summaries.value.map { current ->
                             if (current.packageName == group.packageName) {
                                 current.copy(
@@ -226,6 +257,9 @@ class NotificationSummaryViewModel(application: Application) : AndroidViewModel(
     fun dismissApp(packageName: String) {
         summaryJobs.remove(packageName)?.cancel()
         NotificationSummaryCache.remove(packageName)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { summaryDao?.delete(packageName) }
+        }
         NotificationService.dismissNotificationsForPackage(packageName)
         _summaries.value = _summaries.value.filter { it.packageName != packageName }
     }

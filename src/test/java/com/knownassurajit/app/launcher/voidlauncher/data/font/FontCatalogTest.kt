@@ -95,6 +95,7 @@ class FontCatalogTest {
     @Test
     fun geist_isBundled_andRobotoIsADistinctDownloadFromSystem() {
         assertEquals(FontSource.Bundled, FontCatalog.find("geist")?.source)
+        assertEquals(FontSource.Bundled, FontCatalog.find("albert_sans")?.source)
         assertEquals(FontSource.GoogleFonts, FontCatalog.find("roboto")?.source)
         assertEquals(FontSource.System, FontCatalog.find("system")?.source)
     }
